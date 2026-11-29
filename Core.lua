@@ -1959,18 +1959,27 @@ local function createWindow()
   if db.combatLogEnabled then enableFilteredLog() end
   refreshGeneral()
  end)
- section(general,'PET DAMAGE',-463)
- local petAssistButton=toggleRow(general,'Add Pet Damage',-484,function()
+ -- Explicit creation avoids unexpectedly changing the player's Blizzard Combat Log.
+ local createFilterButton=button(general,'CREATE / UPDATE ShaaenFCT COMBAT LOG FILTER',220,-457,499,31,function()
+  local provider=_G.ShaaenFCTCombatFilter
+  if not provider then say('Combat filter module is not loaded.');return end
+  local ok,created,index=pcall(provider.Create,provider)
+  if not ok then say('Combat filter error: '..tostring(created))
+  elseif created then say('ShaaenFCT combat-log filter ready (#'..tostring(index)..'). Select its quick button in the Combat Log.')
+  else say('Combat filter unavailable: '..tostring(index)) end
+ end,true)
+ section(general,'PET DAMAGE',-506)
+ local petAssistButton=toggleRow(general,'Add Pet Damage',-527,function()
   db.petAssist=not db.petAssist;clearQueues();refreshGeneral()
  end)
- section(general,'OVERKILL',-527)
- local killToggle=toggleRow(general,'Add Overkill',-548,function()
+ section(general,'OVERKILL',-568)
+ local killToggle=toggleRow(general,'Add Overkill',-589,function()
   db.showKillingBlow=not db.showKillingBlow
   if not db.showKillingBlow then clearOverkills() end
   refreshGeneral()
  end)
- valueSlider(general,'overkillDuration','Overkill duration',-591,' s')
- valueSlider(general,'overkillShakeIntensity','Overkill shake intensity',-637,' %')
+ valueSlider(general,'overkillDuration','Overkill duration',-627,' s')
+ valueSlider(general,'overkillShakeIntensity','Overkill shake intensity',-670,' %')
  refreshGeneral=function()
   enabled:RefreshSwitch(db.enabled)
   for key,row in pairs(choices) do row:RefreshSwitch(db.damageSource==key) end
@@ -2536,7 +2545,7 @@ local function createWindow()
  section(help,'QUICK START',-178)
  label(help,'1. Open Settings > General and select COVERAGE.',220,-209,12)
  label(help,'2. Open the Blizzard Combat Log.',220,-237,12)
- label(help,'3. Select My Actions (include Pet when relevant).',220,-265,12)
+ label(help,'3. Create and select ShaaenFCT in the Blizzard Combat Log.',220,-265,12)
  label(help,'4. Attack a target with a visible nameplate.',220,-293,12)
  section(help,'SLASH COMMANDS',-347)
  label(help,'/sfct                 Open / close settings',220,-377,12)

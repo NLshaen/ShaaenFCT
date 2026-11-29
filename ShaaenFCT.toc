@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: ShaaenFCT
-## Notes: Personal floating combat text with Coverage filtering, five animation styles (Arc, Popup, Float, Bounce, Pow), per-style direction, independent offsets and a searchable font picker.
+## Notes: Personal floating combat text for WoW Forever. Five animation styles, five independent frame anchors, editable Blizzard FCT controls and combat-log filter.
 ## Version: 0.7.48
 ## SavedVariables: shaaenFCTDB
 Libs/FontMedia.lua
@@ -9,6 +9,7 @@ NameplateDisplay.lua
 PlayerDisplay.lua
 AnimationPreview.lua
 FrameManager.lua
+CombatFilter.lua
 Core.lua
 Integration.lua
 VersionNotifier.lua
