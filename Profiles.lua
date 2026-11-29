@@ -91,12 +91,21 @@ local function normalize(data)
    if value==nil then value=scalar(existing[key],kind,key) end
    if value~=nil then anchor.style[key]=value end
   end
-  for _,color in ipairs({'textColor','borderColor'}) do
+  local colors={'textColor','borderColor'}
+  if id=='damageDeal' then
+   colors[#colors+1]='normalDamageColor'
+   colors[#colors+1]='criticalDamageColor'
+  end
+  for _,color in ipairs(colors) do
    anchor.style[color]={}
    for i=1,3 do
     local incomingColor=type(fromStyle[color])=='table' and fromStyle[color][i] or nil
     local prior=type(existing[color])=='table' and existing[color][i] or nil
-    anchor.style[color][i]=scalar(incomingColor,{0,1}) or scalar(prior,{0,1}) or 1
+    local legacy=type(fromStyle.textColor)=='table' and fromStyle.textColor[i] or nil
+    local fallback=id=='damageDeal' and
+      (color=='normalDamageColor' or color=='criticalDamageColor') and legacy or nil
+    anchor.style[color][i]=scalar(incomingColor,{0,1}) or scalar(fallback,{0,1})
+     or scalar(prior,{0,1}) or 1
    end
   end
   out.frameAnchors[id]=anchor
@@ -161,7 +170,12 @@ local function flatten(snap)
  for id,anchor in pairs(snap.frameAnchors or {}) do
   for key in pairs(frameFields) do if anchor[key]~=nil then fields['frameAnchors.'..id..'.'..key]=anchor[key] end end
   for key in pairs(styleFields) do if anchor.style[key]~=nil then fields['frameAnchors.'..id..'.style.'..key]=anchor.style[key] end end
-  for _,color in ipairs({'textColor','borderColor'}) do
+  local colors={'textColor','borderColor'}
+  if id=='damageDeal' then
+   colors[#colors+1]='normalDamageColor'
+   colors[#colors+1]='criticalDamageColor'
+  end
+  for _,color in ipairs(colors) do
    for index=1,3 do fields['frameAnchors.'..id..'.style.'..color..'.'..index]=anchor.style[color][index] end
   end
  end
@@ -175,7 +189,9 @@ local function fieldValid(key,value)
  if sub=='style' then
   local styleKey,index=tail:match('^([%w]+)%.?(.*)$')
   if styleFields[styleKey] then return index=='' and scalar(value,styleFields[styleKey],styleKey)~=nil end
-  if (styleKey=='textColor' or styleKey=='borderColor') and index:match('^[123]$') then
+  if (styleKey=='textColor' or styleKey=='borderColor' or
+    (id=='damageDeal' and (styleKey=='normalDamageColor' or styleKey=='criticalDamageColor')))
+    and index:match('^[123]$') then
    return scalar(value,{0,1})~=nil
   end
   return false
