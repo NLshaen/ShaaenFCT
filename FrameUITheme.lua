@@ -53,6 +53,13 @@ local function apply(item)
   if item.stripe then tint(item.stripe,skin.accent,1) end
  elseif typ=='slider' then
   tint(node,item.accent and skin.accent or { .30,.35,.41 })
+ elseif typ=='fill' then
+  tint(node,item.role=='window' and skin.window or skin.sidebar,item.opacity)
+ elseif typ=='swatch' then
+  for _,edge in ipairs(item.edges) do
+   tint(edge,skin.accent,1)
+   edge:SetAlpha(active(item) and 1 or .16)
+  end
  elseif typ=='button' then
   local chosen=active(item)
   local base=chosen and skin.sidebar or skin.button
@@ -94,6 +101,25 @@ function manager:StyleSurface(parent,role,top,bottom)
  controls[#controls+1]=item
  apply(item)
  return bg
+end
+function manager:StyleFill(texture,role,opacity)
+ local item={kind='fill',node=texture,role=role or 'window',opacity=opacity or 1}
+ controls[#controls+1]=item
+ apply(item)
+end
+function manager:StyleSwatch(b,selected)
+ if not b then return end
+ local edges={}
+ for _,side in ipairs({'TOP','BOTTOM','LEFT','RIGHT'}) do
+  local line=b:CreateTexture(nil,'OVERLAY')
+  if side=='TOP' then line:SetPoint('TOPLEFT');line:SetPoint('TOPRIGHT');line:SetHeight(2)
+  elseif side=='BOTTOM' then line:SetPoint('BOTTOMLEFT');line:SetPoint('BOTTOMRIGHT');line:SetHeight(2)
+  elseif side=='LEFT' then line:SetPoint('TOPLEFT');line:SetPoint('BOTTOMLEFT');line:SetWidth(2)
+  else line:SetPoint('TOPRIGHT');line:SetPoint('BOTTOMRIGHT');line:SetWidth(2) end
+  edges[#edges+1]=line
+ end
+ local item={kind='swatch',node=b,edges=edges,selected=selected}
+ controls[#controls+1]=item;apply(item)
 end
 function manager:StyleSlider(track,accent)
  local item={kind='slider',node=track,accent=accent==true}

@@ -15,15 +15,16 @@ local function tint(tx,c,alpha)
  if tx.SetColorTexture then tx:SetColorTexture(c[1],c[2],c[3],alpha or 1)
  else tx:SetTexture('Interface\\Buttons\\WHITE8X8');tx:SetVertexColor(c[1],c[2],c[3],alpha or 1) end
 end
-local function caption(parent,content,size,color)
+local function caption(parent,content,size,color,role)
  local fs=parent:CreateFontString(nil,'OVERLAY')
  fs:SetFont('Fonts\\ARIALN.TTF',size or 12,'OUTLINE')
  fs:SetText(content)
  local c=color or {1,.93,.85}
  fs:SetTextColor(c[1],c[2],c[3])
+ if manager.StyleText then manager:StyleText(fs,role or (color and 'accent' or 'normal'),size or 12) end
  return fs
 end
-local function button(parent,title,w,h,action)
+local function button(parent,title,w,h,action,selected)
  local b=CreateFrame('Button',nil,parent)
  b:SetSize(w,h)
  local bg=b:CreateTexture(nil,'BACKGROUND');bg:SetAllPoints()
@@ -34,6 +35,7 @@ local function button(parent,title,w,h,action)
  b:SetScript('OnEnter',function() tint(bg,{.30,.23,.18}) end)
  b:SetScript('OnLeave',function() tint(bg,{.17,.19,.24}) end)
  b._text=fs;b._bg=bg
+ if manager.StyleButton then manager:StyleButton(b,fs,selected) end
  return b
 end
 local function colorEquals(a,b)
@@ -54,7 +56,8 @@ function manager:BuildStyleOptions(pane)
  local buttons={}
  for i,entry in ipairs({{'damageDeal','DEAL'},{'healingReceived','HEAL'},{'damageReceived','TAKEN'},
                            {'ability','ABILITY'},{'extra','EXTRA'}}) do
-  local b=button(pane,entry[2],94,31,function() manager:Select(entry[1]) end)
+  local b=button(pane,entry[2],94,31,function() manager:Select(entry[1]) end,
+                 function() return manager:SelectedId()==entry[1] end)
   b:SetPoint('TOPLEFT',pane,'TOPLEFT',220+(i-1)*99,-297)
   buttons[entry[1]]=b
  end
@@ -78,6 +81,7 @@ function manager:BuildStyleOptions(pane)
   local track=bar:CreateTexture(nil,'BACKGROUND')
   track:SetPoint('LEFT',bar,'LEFT',0,0);track:SetPoint('RIGHT',bar,'RIGHT',0,0)
   track:SetHeight(4);tint(track,{.36,.38,.43})
+  if manager.StyleSlider then manager:StyleSlider(track,true) end
   bar:SetThumbTexture('Interface\\Buttons\\UI-SliderBar-Button-Horizontal')
   local readout=caption(pane,'',11,{1,.69,.35})
   readout:SetPoint('TOPLEFT',pane,'TOPLEFT',446,y)
@@ -101,6 +105,7 @@ function manager:BuildStyleOptions(pane)
  fontMenu:EnableMouse(true)
  local menuBG=fontMenu:CreateTexture(nil,'BACKGROUND');menuBG:SetAllPoints()
  tint(menuBG,{.08,.10,.14},.99)
+ if manager.StyleFill then manager:StyleFill(menuBG,'window',.99) end
  fontMenu:Hide()
  local fontNames,page={},1
  local entries={}
@@ -140,7 +145,7 @@ function manager:BuildStyleOptions(pane)
   local name=caption(pane,title,12);name:SetPoint('TOPLEFT',pane,'TOPLEFT',220,y)
   local control=button(pane,'OFF',73,28,function()
    local style=current();if style then save(key,not style[key]) end
-  end)
+  end,function() local style=current();return style and style[key]==true end)
   control:SetPoint('TOPLEFT',pane,'TOPLEFT',389,y+8)
   controls[key]=control
  end
@@ -157,11 +162,13 @@ function manager:BuildStyleOptions(pane)
    b:SetSize(29,29);b:SetPoint('TOPLEFT',pane,'TOPLEFT',489+(i-1)*36,y-23)
    local swatch=b:CreateTexture(nil,'ARTWORK');swatch:SetAllPoints()
    tint(swatch,choice.color)
-   local mark=caption(b,'*',20,{0,0,0});mark:SetPoint('CENTER')
+   local mark=caption(b,'*',20,{0,0,0},'keep');mark:SetPoint('CENTER')
    b._mark=mark
    b:SetScript('OnClick',function()
     save(key,{choice.color[1],choice.color[2],choice.color[3]})
    end)
+   if manager.StyleSwatch then manager:StyleSwatch(b,function()
+    local st=current();return st and colorEquals(st[key],choice.color) end) end
    colorButtons[key][i]=b
   end
  end
@@ -172,6 +179,7 @@ function manager:BuildStyleOptions(pane)
  demoBG:SetSize(232,78);demoBG:SetPoint('TOPLEFT',pane,'TOPLEFT',486,-501)
  local demoShade=demoBG:CreateTexture(nil,'BACKGROUND');demoShade:SetAllPoints()
  tint(demoShade,{.07,.09,.13},.96)
+ if manager.StyleFill then manager:StyleFill(demoShade,'window',.96) end
  local demoText=caption(demoBG,'12,840',28,{1,.65,.32})
  demoText:SetPoint('CENTER')
  local previewCurrent=button(pane,'PREVIEW CURRENT',139,33,function()
@@ -188,8 +196,6 @@ function manager:BuildStyleOptions(pane)
   refreshing=true
   local s=c.style
   for _,def in ipairs(manager:Definitions()) do
-   local b=buttons[def.key]
-   if b then tint(b._bg,def.key==manager:SelectedId() and { .45,.27,.12 } or {.17,.19,.24}) end
    if def.key==manager:SelectedId() then which:SetText('STYLE / '..def.name) end
   end
   fontButton._text:SetText(s.font..'  v')
@@ -210,6 +216,7 @@ function manager:BuildStyleOptions(pane)
   demoText:SetAlpha(s.opacity)
   demoShade:SetAlpha(s.backgroundEnabled and .96 or .42)
   refreshing=false
+  if manager.ApplyFrameTheme then manager:ApplyFrameTheme() end
  end
  manager._refreshStyleOptions=refresh
  refresh()
