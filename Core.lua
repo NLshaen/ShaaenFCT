@@ -1817,6 +1817,7 @@ local function createWindow()
  local typeface=addTab('fonts')
  local framePane=addTab('frame')
  local animation=addTab('animation')
+ local profilesPane=addTab('profiles')
  local about=addTab('about')
  local help=addTab('help')
  local refreshGeneral,refreshFonts,refreshStyle,animationPreview
@@ -1849,6 +1850,8 @@ local function createWindow()
   if chosen=='fonts' and refreshFonts then refreshFonts() end
   if chosen=='style' and refreshStyle then refreshStyle() end
   if chosen=='animation' and animationPreview then animationPreview:Refresh(true) end
+  if chosen=='profiles' and _G.ShaaenFCTProfiles and _G.ShaaenFCTProfiles._profilesRefresh then
+   _G.ShaaenFCTProfiles._profilesRefresh() end
   if _G.ShaaenFCTFrameManager then
    _G.ShaaenFCTFrameManager:SetEditMode(chosen=='frame' and w:IsShown())
   end
@@ -1871,8 +1874,9 @@ local function createWindow()
  end
  nav('settings','SETTINGS',-95)
  nav('animation','ANIMATION',-147)
- nav('help','HELP',-199)
- nav('about','ABOUT',-251)
+ nav('profiles','PROFILES',-199)
+ nav('help','HELP',-251)
+ nav('about','ABOUT',-303)
  for i,entry in ipairs({{'general','GENERAL'},{'style','STYLE'},{'fonts','FONTS'},{'frame','FRAME'}}) do
   local key,name=entry[1],entry[2]
   local b=button(settingsBar,name,2+(i-1)*167,-4,158,34,function() selectSettingsSection(key) end)
@@ -2555,6 +2559,14 @@ local function createWindow()
   anchorTopLeft(previewStyleButton,animation,220+half+14,-262)
  end)
  selectAnimationStyle(db.animationStyle or 'arc')
+ -- Export/import is isolated in a separate module. A saved profile changes
+ -- only persisted configuration and never executes pasted text as Lua code.
+ if _G.ShaaenFCTProfiles and _G.ShaaenFCTProfiles.BuildOptions then
+  _G.ShaaenFCTProfiles:BuildOptions(profilesPane,currentUISkin,function()
+   if _G.ShaaenFCTFrameManager then _G.ShaaenFCTFrameManager:Refresh() end
+   if db.damageSource=='player' then enableNative() else disableNative() end
+  end)
+ end
  -- ABOUT / separate from Help for a clean sidebar navigation.
  header(about,'About shaaenFCT','Floating Combat Text  /  Player & Guild')
  section(about,'WORLD OF WARCRAFT',-177)

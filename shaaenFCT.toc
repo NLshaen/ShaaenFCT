@@ -11,6 +11,7 @@ AnimationPreview.lua
 FrameManager.lua
 FrameMotion.lua
 Profiles.lua
+ProfilesUI.lua
 FrameUITheme.lua
 FrameStyles.lua
 FramePreview.lua
