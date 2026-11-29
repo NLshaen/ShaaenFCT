@@ -1,3 +1,17 @@
+# v0.7.48 local maintenance — Combat Log filter and FRAME typography
+
+- Fix **Settings > General > Create / Update ShaaenFCT Combat Log Filter**:
+  write to Blizzard's actual `Blizzard_CombatLog_Filters.filters` array,
+  preserving the other filters and current selected tab. Create on first
+  click and update in place on later clicks. The source is the player and
+  the player's pet; event types include melee/ranged damage + misses and
+  supported spells/periodic events. The button reports created/updated.
+- Match **Settings > FRAME** text outline to the shared typography options:
+  honor **Settings > Fonts > Outline ON/OFF** on all frame settings pages;
+  refresh both main and FRAME interface fonts on toggle.
+- Lua syntax and simulated UI/API checks pass; in-game testing is required.
+- No GitHub push or tag; version remains 0.7.48.
+
 # One arrow per dropdown — v0.7.48 local fix (NO PUSH)
 
 - Every dropdown uses a single small graphic down-chevron (new `Textures/DropdownChevron.tga`), aligned to the right and tinted by the active Settings > Style palette. The caret no longer depends on the selected interface font or Unicode glyph coverage.

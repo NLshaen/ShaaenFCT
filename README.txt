@@ -1,3 +1,19 @@
+ShaaenFCT v0.7.48 | Blizzard combat-log filter and FRAME typography fix (local, no push)
+================================================================================
+- Settings > General > CREATE / UPDATE ShaaenFCT COMBAT LOG FILTER now
+  creates or updates a named filter in Blizzard's own Combat Log filter list.
+- The button uses Blizzard_CombatLog_Filters.filters and the supported
+  player/pet source flags; it includes melee/ranged damage + misses and
+  the supported spell/periodic events. Repeated clicks update, not duplicate.
+- The current Blizzard combat-log selection and all unrelated filters are
+  preserved. Creation requires Blizzard's Combat Log module to be available.
+- Settings > FRAME (ANCHORS / STYLE / GLOBAL) uses the same interface font
+  outline setting as Settings > General/Fonts. Turning the global Outline
+  switch on or off refreshes the settings text immediately.
+- These are UI/filter settings only; protected combat events are not decoded.
+- Tested with Lua syntax and mocked Blizzard filter/FRAME outline checks.
+  Verify the new filter in Blizzard's Combat Log settings in WoW Forever.
+
 ShaaenFCT v0.7.48 | LIVE normal & critical FRAME preview (LOCAL, NO PUSH)
 
 - Settings > FRAME > STYLE: every channel has two always-visible LIVE font

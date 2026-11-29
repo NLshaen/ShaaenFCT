@@ -39,6 +39,9 @@ for path in sorted(root.rglob('*.lua')):
 print('Syntax PASS')
 for script in ['test_frame_router.lua','test_frame_styles.lua','test_minimap_toggle.lua','test_profiles.lua','test_profile_save_share_ui.lua','test_frame_motion.lua']:
     check(root / 'tests' / script, run=True)
+for script in ['test_combat_filter.lua', 'test_frame_ui_outline.lua']:
+    check(root / 'tests' / script, run=True)
+print('Combat Log and FRAME UI outline regression tests PASS')
 print('Mocked tests PASS')
 
 # The removed controls must not creep back into the General options UI.
