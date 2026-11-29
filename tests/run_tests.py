@@ -68,3 +68,17 @@ frame=(root/'FrameManager.lua').read_text()
 assert "'CHECK FRAME: ON'" in frame and "SetPoint('TOPLEFT',pane,'TOPLEFT',220,-630)" in frame
 assert 'showGuides=editing and guidesVisible' in frame
 print('PROFILE, resize handle, FRAME guides and Overkill structure PASS')
+
+# Case-sensitive loader and media regression: folder and TOC must have one exact name.
+assert (root/'ShaaenFCT.toc').is_file()
+assert not (root/'shaaenFCT.toc').exists()
+toc=(root/'ShaaenFCT.toc').read_text(encoding='utf-8')
+assert '## SavedVariables: shaaenFCTDB' in toc, 'Keep existing saved profiles intact'
+assert '## Version: 0.7.48' in toc
+load_order=[line.strip() for line in toc.splitlines() if line.strip() and not line.startswith('#')]
+assert all((root/filename).is_file() for filename in load_order)
+assert 'Interface\\\\AddOns\\\\ShaaenFCT\\\\Textures\\\\MinimapNL' in (root/'Integration.lua').read_text()
+assert 'Interface\\\\AddOns\\\\ShaaenFCT\\\\Fonts\\\\' in (root/'Fonts'/'CustomFonts.lua').read_text()
+assert 'Interface\\\\AddOns\\\\shaaenFCT' not in (root/'Integration.lua').read_text()
+assert 'Interface\\\\AddOns\\\\shaaenFCT' not in (root/'Fonts'/'CustomFonts.lua').read_text()
+print('Case-sensitive addon folder, TOC, media and saved-variable compatibility PASS')

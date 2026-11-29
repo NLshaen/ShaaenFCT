@@ -56,11 +56,11 @@ end
 
 local function addonVersion()
  if C_AddOns and type(C_AddOns.GetAddOnMetadata)=='function' then
-  local ok,v=pcall(C_AddOns.GetAddOnMetadata,ADDON or 'shaaenFCT','Version')
+  local ok,v=pcall(C_AddOns.GetAddOnMetadata,ADDON or 'ShaaenFCT','Version')
   if ok and type(v)=='string' and v~='' then return v end
  end
  if type(GetAddOnMetadata)=='function' then
-  local ok,v=pcall(GetAddOnMetadata,ADDON or 'shaaenFCT','Version')
+  local ok,v=pcall(GetAddOnMetadata,ADDON or 'ShaaenFCT','Version')
   if ok and type(v)=='string' and v~='' then return v end
  end
  return '?'
@@ -197,7 +197,7 @@ local function createMinimapButton()
  local icon=b:CreateTexture(nil,'ARTWORK')
  icon:SetSize(30,30)
  icon:SetPoint('CENTER',b,'CENTER',0,0)
- icon:SetTexture('Interface\\AddOns\\shaaenFCT\\Textures\\MinimapNL')
+ icon:SetTexture('Interface\\AddOns\\ShaaenFCT\\Textures\\MinimapNL')
  local border=b:CreateTexture(nil,'OVERLAY')
  border:SetSize(52,52)
  border:SetPoint('CENTER',b,'CENTER',0,0)
@@ -256,7 +256,7 @@ end
 local function registerGameOptions()
  if optionsPanel then return end
  local p=CreateFrame('Frame','shaaenFCTGameOptionsPanel',UIParent)
- p.name='shaaenFCT'
+ p.name='ShaaenFCT'
  optionsPanel=p
  local title=label(p,'NL  /  SHAAEN FCT',23,1,.66,.37)
  title:SetPoint('TOPLEFT',20,-24)
@@ -285,7 +285,7 @@ local function registerGameOptions()
  tip:SetPoint('TOPLEFT',20,-433)
  local registered=false
  if Settings and type(Settings.RegisterCanvasLayoutCategory)=='function' and type(Settings.RegisterAddOnCategory)=='function' then
-  local ok,cat=pcall(Settings.RegisterCanvasLayoutCategory,p,'shaaenFCT','shaaenFCT')
+  local ok,cat=pcall(Settings.RegisterCanvasLayoutCategory,p,'ShaaenFCT','ShaaenFCT')
   if ok and cat then
    local added=pcall(Settings.RegisterAddOnCategory,cat)
    if added then optionsCategory=cat;registered=true end

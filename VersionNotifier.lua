@@ -12,7 +12,7 @@ local sessionNotified, repliedTo = {}, {}
 local registered, lastBroadcast = false, -1000
 
 local function localVersion()
- local name = ADDON or 'shaaenFCT'
+ local name = ADDON or 'ShaaenFCT'
  if C_AddOns and type(C_AddOns.GetAddOnMetadata) == 'function' then
   local ok, value = pcall(C_AddOns.GetAddOnMetadata, name, 'Version')
   if ok and type(value) == 'string' then return value end
@@ -233,7 +233,7 @@ pcall(frame.RegisterEvent, frame, 'GROUP_ROSTER_UPDATE')
 frame:SetScript('OnEvent', function(_, event, ...)
  if event == 'ADDON_LOADED' then
   local name = ...
-  if name ~= ADDON and name ~= 'shaaenFCT' then return end
+  if name ~= ADDON and name ~= 'ShaaenFCT' and name ~= 'shaaenFCT' then return end
   registerPrefix()
  elseif event == 'PLAYER_LOGIN' then
   registerPrefix()

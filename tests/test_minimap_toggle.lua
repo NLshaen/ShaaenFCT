@@ -51,7 +51,7 @@ end
 assert(icon and icon.scripts.OnClick and icon.w==32)
 local circular,native,square=false,false,false
 for _,f in ipairs(frames) do
- if f.parent==icon and f.texture=='Interface\\AddOns\\shaaenFCT\\Textures\\MinimapNL' then circular=true end
+ if f.parent==icon and f.texture=='Interface\\AddOns\\ShaaenFCT\\Textures\\MinimapNL' then circular=true end
  if f.parent==icon and f.texture=='Interface\\Minimap\\MiniMap-TrackingBorder' then native=true end
  if f.parent==icon and f.texture=='Interface\\Buttons\\WHITE8X8' then square=true end
 end

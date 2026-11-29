@@ -2,9 +2,9 @@
 -- Smart matching and protected-value rendering are based on the tested 0.6.5.3 engine.
 local ADDON = ...
 -- Never use a hard-coded version in the title bar. The addon version is read
--- from shaaenFCT.toc, the client version from the running WoW Forever build.
+-- from ShaaenFCT.toc, the client version from the running WoW Forever build.
 local function addonVersion()
- local name=ADDON or 'shaaenFCT'
+ local name=ADDON or 'ShaaenFCT'
  if C_AddOns and type(C_AddOns.GetAddOnMetadata)=='function' then
   local ok,value=pcall(C_AddOns.GetAddOnMetadata,name,'Version')
   if ok and type(value)=='string' and value~='' then return value end
@@ -2812,7 +2812,7 @@ end
 engine:SetScript('OnEvent',function(_,event,...)
  if event=='ADDON_LOADED' then
   local name=...
-  if name~=ADDON and name~='shaaenFCT' then return end
+  if name~=ADDON and name~='ShaaenFCT' and name~='shaaenFCT' then return end
   shaaenFCTDB=type(shaaenFCTDB)=='table' and shaaenFCTDB or {}
   db=shaaenFCTDB
   for key,value in pairs(defaults) do if db[key]==nil then db[key]=value end end

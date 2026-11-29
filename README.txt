@@ -113,7 +113,7 @@ NAMEPLATE DISPLAY EXPERIMENT (0.7.40, based on stable 0.7.29)
 
 INSTALLATION
 1. Extract shaaenFCT into Interface/AddOns/.
-2. Make sure shaaenFCT contains shaaenFCT.toc and Core.lua.
+2. Make sure ShaaenFCT contains ShaaenFCT.toc and Core.lua.
 3. In game, type /reload and /sfct.
 
 TYPOGRAPHY COMPATIBILITY FIX (0.7.29)

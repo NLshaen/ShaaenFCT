@@ -224,3 +224,9 @@ export/import and Lua syntax. Live WoW Forever testing is still required.
 Regression tests cover the removed PROFILE tab, preserved safe profile
 export/import, invisible gameplay anchors and the independent CHECK FRAME
 editor switch. No GitHub push, tag or release.
+
+## Case-sensitive addon folder and TOC (local fix)
+- Install using `Interface/AddOns/ShaaenFCT/ShaaenFCT.toc`.
+- Remove the older `Interface/AddOns/shaaenFCT` directory if both folders exist to prevent duplicate loading.
+- The saved-variable key remains `shaaenFCTDB` to preserve existing profiles and settings.
+- The minimap icon and local custom-font paths now use the exact `ShaaenFCT` folder case.
