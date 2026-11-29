@@ -526,12 +526,25 @@ v0.7.48 LOCAL (unpublished): Per-frame animation presets + Profiles.
 - Export omits private Discord invite and runtime data. No code is executed.
 
 
-v0.7.48 LOCAL (no push): PROFILE layout and graphic themes.
+v0.7.48 LOCAL (no push): PROFILE layout and saved themes.
 - The sidebar section is now PROFILE (singular).
 - PROFILE > SAVE & SHARE keeps the safe text export/import and named profiles.
-- PROFILE > GLOBAL STYLE selects Ember Orange, Glacier Blue, Emerald,
-  Amethyst or Graphite; the same live palette as Settings > Style.
-- The selected global theme is included when saving/exporting a profile.
+- The redundant PROFILE > GLOBAL STYLE subtab is removed. Configure the five
+  addon color themes exclusively in Settings > Style. Saved profiles can
+  still capture and restore the chosen theme.
 - HELP > MY GUILD / BETA TESTERS thanks Cyradis for in-game debugging.
 - ABOUT > MY GUILD also shows the Cyradis beta-test credit.
 - No GitHub push, new release or new tag was created.
+
+
+v0.7.48 LOCAL (no push): PROFILE, resize handle and FRAME editor cleanup.
+- PROFILE: remove GLOBAL STYLE subtab, its cards and controls. SAVE & SHARE
+  remains available, with named profiles, dropdown and safe text export/import.
+- Configure graphic themes only under Settings > Style; profiles still save
+  the active UI theme as part of the complete configuration snapshot.
+- Main addon window: restore the visible theme-colored lower-right resize grip.
+  Drag the grip to resize; double-click it to restore default dimensions.
+- Settings > FRAME > ANCHORS: CHECK FRAME ON/OFF is positioned beneath
+  the X/Y/Scale values. It toggles editor guide visibility only, not the
+  Size/Scale parameter and not the actual combat text.
+- All changes are local; no remote push, tag, or release.

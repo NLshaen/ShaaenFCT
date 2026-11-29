@@ -122,7 +122,7 @@ Frames stay invisible during combat; guides only appear in FRAME edit mode.
 Protected WoW Forever combat amounts are never converted or inspected to
 select an animation. Damage Deal stays anchored on the target's nameplate.
 
-## PROFILE: save, load, copy/paste and global graphic style
+## PROFILE: save, load and copy/paste
 
 Choose **PROFILE** in the left sidebar (immediately below Animation).
 Use **SAVE CURRENT** to save the current addon and frame settings under a
@@ -144,19 +144,13 @@ A full client `/reload` is required when activating a profile to recreate all
 UI sliders, font selectors and native FCT settings consistently.
 
 
-## PROFILE > GLOBAL STYLE + guild beta testers (local, no push)
+## PROFILE and guild beta testers (local, no push)
 
-The left sidebar is named **PROFILE** (singular). Its **SAVE & SHARE**
-page retains saved named configurations and safe `SFC1:` copy/paste codes.
-The separate **GLOBAL STYLE** subtab offers the same five graphical UI
-themes as **Settings > Style**: Ember Orange, Glacier Blue, Emerald,
-Amethyst and Graphite. Both sections share `uiColorStyle`; selecting a
-theme updates the open interface immediately, including FRAME theme
-controls, without modifying individual combat-text colors or positioning.
-
-Exporting a profile already includes the selected global graphic style.
-Loading a saved/imported profile restores it after the normal `/reload`.
-The PROFILE UI also respects the global interface font.
+The left sidebar is called **PROFILE** (singular), and contains only the
+**SAVE & SHARE** interface. The redundant **GLOBAL STYLE** subtab and its
+color-theme cards have been removed. Global interface themes are adjusted
+only in **Settings > Style**. Complete profile exports can still contain
+`uiColorStyle` and restore it when loaded, preserving existing profiles.
 
 **HELP > MY GUILD / BETA TESTERS** and **ABOUT > MY GUILD** credit
 **Cyradis**, with thanks for in-game debugging assistance.
@@ -188,3 +182,22 @@ tests pass; gameplay and visual alignment should be checked in WoW Forever.
 
 Tests validate profile identity, dropdown selection, animation math,
 export/import and Lua syntax. Live WoW Forever testing is still required.
+
+
+## PROFILE cleanup, window resize and FRAME guides (local, no push)
+
+- **PROFILE** no longer has a GLOBAL STYLE tab, palettes, or theme controls.
+  Profiles can still save and restore the UI theme; its sole editor remains
+  **Settings > Style**. Named saves, dropdown and copy/paste share work unchanged.
+- The main window's bottom-right resize icon is visible again as a small
+  themed grip. Drag to resize or double-click to reset. The saved size and
+  screen position are kept.
+- **Settings > FRAME > ANCHORS** displays **CHECK FRAME: ON/OFF** directly
+  below the X, Y and Scale values. This only hides/shows the movable editor
+  guides while inspecting settings. It never changes the scale/size setting,
+  nor displays a frame border during ordinary combat. Reopening FRAME
+  restores guides for editing.
+
+Regression tests cover the removed PROFILE tab, preserved safe profile
+export/import, invisible gameplay anchors and the independent CHECK FRAME
+editor switch. No GitHub push, tag or release.
