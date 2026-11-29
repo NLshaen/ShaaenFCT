@@ -66,8 +66,7 @@ local function apply(item)
   tint(item.popupBG,skin.sidebar,.99)
   tint(item.rule,skin.accent,1)
   if item.caret then
-   applyFont(item.caret,16)
-   item.caret:SetTextColor(skin.soft[1],skin.soft[2],skin.soft[3])
+   item.caret:SetVertexColor(skin.soft[1],skin.soft[2],skin.soft[3],1)
   end
  elseif typ=='button' then
   local chosen=active(item)
@@ -176,26 +175,37 @@ function manager:StyleButton(b,label,selected,fontSize)
  return b
 end
 
--- Uniform caret and themed popup shared by every FRAME dropdown. Unlike a
--- decorative ▼ embedded in a value string, the arrow stays aligned with the
--- right edge when the global Settings > Fonts interface font changes.
+-- Every dropdown uses one graphic chevron, never the old text glyph.
+-- The single texture is shared by Settings (General, Fonts, Animation),
+-- FRAME (Style, Global) and PROFILE. It is independent of font availability.
 function manager:StyleDropdown(control,popup,existingCaret)
  if not control or not popup then return end
- -- This helper also skins the Core, Animation and PROFILE selectors; reusing
- -- existing carets avoids multiple arrows or accidental overlap with labels.
+ -- Retire legacy text carets before drawing the graphic replacement.
+ if existingCaret then
+  if existingCaret.SetText then existingCaret:SetText('') end
+  if existingCaret.Hide then existingCaret:Hide() end
+ end
+ local legacy=control._frameDropdownLegacyCaret
+ if legacy then
+  if legacy.SetText then legacy:SetText('') end
+  if legacy.Hide then legacy:Hide() end
+  control._frameDropdownLegacyCaret=nil
+ end
  local label=control._text or control.label or control.caption
  if type(label)=='function' then label=nil end
  if label then
   label:ClearAllPoints()
   label:SetPoint('LEFT',control,'LEFT',12,0)
+  label:SetPoint('RIGHT',control,'RIGHT',-36,0)
   if label.SetJustifyH then label:SetJustifyH('LEFT') end
  end
- local arrow=existingCaret or control._frameDropdownCaret
+ local arrow=control._frameDropdownCaret
  if not arrow then
-  arrow=control:CreateFontString(nil,'OVERLAY','GameFontNormal')
-  arrow:SetPoint('RIGHT',control,'RIGHT',-12,0)
-  applyFont(arrow,16) -- Forever requires a font before SetText.
-  arrow:SetText('▼')
+  arrow=control:CreateTexture(nil,'OVERLAY')
+  arrow:SetSize(18,13)
+  arrow:SetPoint('RIGHT',control,'RIGHT',-11,0)
+  arrow:SetTexture('Interface\\AddOns\\ShaaenFCT\\Textures\\DropdownChevron.tga')
+  control._frameDropdownCaret=arrow
  end
  local item=control._frameDropdownSkin
  if not item then
@@ -208,8 +218,9 @@ function manager:StyleDropdown(control,popup,existingCaret)
   item={kind='dropdown',node=control,popup=popup,popupBG=shade,rule=rule,caret=arrow}
   control._frameDropdownSkin=item
   controls[#controls+1]=item
- else item.caret=arrow end
- control._frameDropdownCaret=arrow
+ else
+  item.caret=arrow
+ end
  apply(item)
  return arrow
 end
