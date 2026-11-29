@@ -320,3 +320,17 @@ editor switch. No GitHub push, tag or release.
 - Syntax, five-channel preview switching, dynamic font refresh, large-font
   fitting, min/max responsive layout and paired sample playback have mocked
   regression tests. In-game validation in WoW Forever is still recommended.
+
+
+## FRAME: options clipped above the footer (v0.7.48 local)
+
+- ANCHORS, STYLE and GLOBAL share a dedicated scroll viewport between the
+  sub-tab header and the fixed Reload UI / Close action bar. The options
+  cannot paint over the footer even at the minimum window size.
+- A themed slim vertical scrollbar and mouse-wheel navigation appear when
+  the options do not fit. Tab changes reset to the beginning of that tab.
+- Growing the window removes unnecessary scrolling; shrinking it restores
+  the safe clipped viewport without altering game anchors or saved options.
+- The normal/critical live preview and its PREVIEW CURRENT / RESET STYLE
+  buttons remain available by scrolling, with their typography untouched.
+- This is local only: no GitHub push, tag or release was created.

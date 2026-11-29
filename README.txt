@@ -617,3 +617,14 @@ v0.7.48 LOCAL (no push): PROFILE, resize handle and FRAME editor cleanup.
   the X/Y/Scale values. It toggles editor guide visibility only, not the
   Size/Scale parameter and not the actual combat text.
 - All changes are local; no remote push, tag, or release.
+
+v0.7.48 LOCAL (no push): FRAME options and footer layout.
+- Settings > FRAME > ANCHORS, STYLE and GLOBAL use a clipped scroll area
+  ending above the persistent Reload UI and Close buttons.
+- Scroll inside FRAME with the mouse wheel or the themed right-hand scrollbar
+  when the controls do not fit at the current addon window size.
+- Changing FRAME sub-tabs starts at the top of that page; increasing the
+  window height hides unnecessary scrolling automatically.
+- STYLE keeps its dynamic normal/critical text preview and Preview Current.
+- GLOBAL source dropdown opens below the control, inside the safe options area.
+- No GitHub push, tag, or release was created.
