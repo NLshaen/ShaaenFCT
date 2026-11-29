@@ -72,10 +72,21 @@ def main():
         print(f"No earlier semver tag: leaving {requested_tag} unchanged")
         return
     previous = max(previous_tags)[1]
-    comparison = api(f"repos/{repository}/compare/{previous}...{requested_tag}?per_page=100")
-    commits = comparison.get("commits", [])
-    if comparison.get("total_commits", 0) > len(commits):
-        raise SystemExit("Comparison is truncated; refusing to publish an incomplete changelog")
+    # GitHub returns at most 100 compared commits per page.
+    endpoint = f"repos/{repository}/compare/{previous}...{requested_tag}"
+    comparison = api(f"{endpoint}?per_page=100&page=1")
+    total_commits = comparison.get("total_commits", 0)
+    commits = list(comparison.get("commits", []))
+    page = 2
+    while len(commits) < total_commits:
+        next_page = api(f"{endpoint}?per_page=100&page={page}")
+        part = next_page.get("commits", [])
+        if not part:
+            raise SystemExit("Comparison pagination incomplete; refusing partial changelog")
+        commits.extend(part)
+        page += 1
+    if len(commits) != total_commits:
+        raise SystemExit("Comparison count mismatch; refusing partial changelog")
 
     sections = grouped_commits(commits, repository)
     generated = [

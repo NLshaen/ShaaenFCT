@@ -2,11 +2,11 @@
 
 Floating combat text addon for **WoW Forever**.
 
-Current version: **v0.7.48**.
+Current version: **v0.7.49**.
 
 ## Installation
 
-Download [ShaaenFCT_v0.7.48.zip](https://github.com/NLshaen/ShaaenFCT/releases/download/v0.7.48/ShaaenFCT_v0.7.48.zip), extract the `shaaenFCT` folder into `Interface/AddOns/`, then run `/reload` in game. Open the addon settings with `/sfct` or the minimap icon.
+Download [ShaaenFCT_v0.7.49.zip](https://github.com/NLshaen/ShaaenFCT/releases/download/v0.7.49/ShaaenFCT_v0.7.49.zip), extract the `ShaaenFCT` folder into `Interface/AddOns/`, then run `/reload` in game. Open the addon settings with `/sfct` or the minimap icon.
 
 ## Features
 

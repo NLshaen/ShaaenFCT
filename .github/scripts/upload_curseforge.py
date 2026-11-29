@@ -67,7 +67,11 @@ def inspect_archive(path, tag):
         bad = archive.testzip()
         if bad:
             raise ValueError(f"Invalid ZIP member: {bad}")
-        toc = archive.read("shaaenFCT/shaaenFCT.toc").decode("utf-8-sig")
+        try:
+            toc = archive.read("ShaaenFCT/ShaaenFCT.toc").decode("utf-8-sig")
+        except KeyError:
+            # Historical releases used a lowercase addon folder and TOC.
+            toc = archive.read("shaaenFCT/shaaenFCT.toc").decode("utf-8-sig")
     match = VERSION_PATTERN.search(toc)
     if not match or "v" + match.group(1) != tag:
         raise ValueError(f"Archive TOC does not match tag {tag}")
