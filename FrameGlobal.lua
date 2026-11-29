@@ -1,0 +1,77 @@
+-- ShaaenFCT | Bulk controls for the five configurable combat-text frames.
+local manager=_G.ShaaenFCTFrameManager
+if not manager then return end
+
+local function tint(tx,r,g,b)
+ if tx.SetColorTexture then tx:SetColorTexture(r,g,b,1)
+ else tx:SetTexture('Interface\\Buttons\\WHITE8X8');tx:SetVertexColor(r,g,b,1) end
+end
+local function caption(parent,content,size)
+ local fs=parent:CreateFontString(nil,'OVERLAY')
+ fs:SetFont('Fonts\\ARIALN.TTF',size or 12,'OUTLINE')
+ fs:SetText(content);fs:SetTextColor(.93,.93,.96)
+ return fs
+end
+local function button(parent,name,x,y,w,h,callback)
+ local b=CreateFrame('Button',nil,parent)
+ b:SetSize(w,h);b:SetPoint('TOPLEFT',parent,'TOPLEFT',x,y)
+ local bg=b:CreateTexture(nil,'BACKGROUND');bg:SetAllPoints()
+ tint(bg,.23,.21,.22)
+ local label=caption(b,name,13);label:SetPoint('CENTER')
+ b:SetScript('OnClick',callback)
+ b:SetScript('OnEnter',function() tint(bg,.38,.25,.15) end)
+ b:SetScript('OnLeave',function() tint(bg,.23,.21,.22) end)
+ return b
+end
+function manager:ResetAllStyles()
+ for _,def in ipairs(self:Definitions()) do self:ResetStyle(def.key) end
+end
+function manager:LockAll(value)
+ for _,def in ipairs(self:Definitions()) do
+  local c=self:Setting(def.key)
+  if c then c.locked=value==true end
+ end
+ self:Refresh()
+end
+function manager:BuildGlobalOptions(pane)
+ if not pane or pane._shaaenBuilt then return end
+ pane._shaaenBuilt=true
+ local head=caption(pane,'GLOBAL FRAME STYLE ACTIONS',17)
+ head:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-282)
+ local detail=caption(pane,'Settings are stored individually for all five frames.',12)
+ detail:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-316)
+ local label=caption(pane,'SOURCE STYLE: DAMAGE DEAL FRAME',13)
+ label:SetPoint('TOPLEFT',pane,'TOPLEFT',221,-362)
+ local function sourceName()
+  local id=manager:SelectedId()
+  for _,def in ipairs(manager:Definitions()) do if def.key==id then return def.name end end
+  return 'DAMAGE DEAL FRAME'
+ end
+ local choose=button(pane,'CHOOSE SOURCE',219,-396,220,35,function()
+  local defs=manager:Definitions()
+  for i,def in ipairs(defs) do
+   if def.key==manager:SelectedId() then manager:Select(defs[i%#defs+1].key);break end
+  end
+ end)
+ button(pane,'COPY SELECTED STYLE TO ALL',451,-396,256,35,function()
+  manager:CopyStyleToAll(manager:SelectedId())
+ end)
+ button(pane,'PREVIEW ALL FRAMES',219,-451,239,41,function()
+  if manager.PreviewAll then manager:PreviewAll() end
+ end)
+ button(pane,'RESET ALL FRAME STYLES',472,-451,235,41,function()
+  manager:ResetAllStyles()
+ end)
+ button(pane,'LOCK ALL FRAMES',219,-513,239,41,function() manager:LockAll(true) end)
+ button(pane,'UNLOCK ALL FRAMES',472,-513,235,41,function() manager:LockAll(false) end)
+ local help=caption(pane,'COPY TO ALL transfers only visual styles; positions and visibility stay unchanged.',12)
+ help:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-590)
+ local help2=caption(pane,'RESET ALL STYLES keeps the individual X/Y positions, scales and enable state.',12)
+ help2:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-620)
+ local help3=caption(pane,'While FRAME is open, unlocked anchors can be moved directly on screen.',12)
+ help3:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-650)
+ self._refreshGlobalOptions=function()
+  label:SetText('SOURCE STYLE: '..sourceName())
+ end
+ self._refreshGlobalOptions()
+end
