@@ -31,6 +31,9 @@ local function defaultStyle(item)
   -- Other channels use the single textColor option.
   normalDamageColor=item.key=='damageDeal' and copyColor(item.color) or nil,
   criticalDamageColor=item.key=='damageDeal' and {1,1,0} or nil,
+  viewXPText=item.key=='extra' and true or nil,
+  viewMoneyText=item.key=='extra' and true or nil,
+  viewReputationText=item.key=='extra' and true or nil,
  }
 end
 for _,item in ipairs(definitions) do
@@ -49,6 +52,7 @@ function manager:Select(id)
  if refresh then refresh() end
  if self._refreshStyleOptions then self._refreshStyleOptions() end
  if self._refreshGlobalOptions then self._refreshGlobalOptions() end
+ if self._updateFrameScroll then self._updateFrameScroll(true) end
 end
 function manager:FontFor(name)
  local media=_G.shaaenFCTMedia
@@ -192,6 +196,13 @@ function manager:Configure(db)
   else
    style.normalDamageColor=nil;style.criticalDamageColor=nil
   end
+  -- EXTRA is the only channel that accepts independent XP/Money/Reputation
+  -- visibility switches. Unset/legacy values stay ON for compatibility.
+  for _,key in ipairs({'viewXPText','viewMoneyText','viewReputationText'}) do
+   if item.key=='extra' then
+    if type(style[key])~='boolean' then style[key]=true end
+   else style[key]=nil end
+  end
   old.style=style
   db.frameAnchors[item.key]=old
  end
@@ -203,6 +214,16 @@ end
 function manager:IsEnabled(id)
  local c=self:Setting(id)
  return c and c.enabled==true
+end
+-- Only reads SavedVariables; it never inspects or decodes secret combat
+-- event payloads. Disabled switches suppress their matching EXTRA events.
+function manager:IsExtraVisible(kind)
+ local c=self:Setting('extra')
+ if not c or type(c.style)~='table' then return true end
+ local key=kind=='xp' and 'viewXPText'
+       or kind=='money' and 'viewMoneyText'
+       or kind=='reputation' and 'viewReputationText'
+ return not key or c.style[key]~=false
 end
 function manager:NameplateOffsets()
  local c=self:Setting('damageDeal')
@@ -522,8 +543,7 @@ function manager:BuildOptions(pane)
  for i,def in ipairs(definitions) do
   local y=-270-(i-1)*45
   local row=button(pane,def.name,242,36,function()
-   selected=def.key;if refresh then refresh() end
-   if manager.ApplyFrameTheme then manager:ApplyFrameTheme() end
+   manager:Select(def.key)
   end,function() return selected==def.key end)
   row:SetPoint('TOPLEFT',pane,'TOPLEFT',219,y)
   row.label:ClearAllPoints();row.label:SetPoint('LEFT',row,'LEFT',8,0)
@@ -699,8 +719,14 @@ function manager:BuildOptions(pane)
   local extraH=height-760
   -- Last control's lowest edge, measured relative to the main window top.
   -- Allow 20px breathing room after it, including at the smallest window.
+  local styleBottom=684+extraH*.46
+  if selected=='extra' then
+   -- Extra STYLE has three additional visibility switches below the ordinary
+   -- fields. Keep them within the scroll range, away from Reload UI / Close.
+   styleBottom=math.max(styleBottom,815+extraH*.16)
+  end
   local bottomEdge=(mode=='anchors' and 693+extraH*.30)
-    or (mode=='style' and 684+extraH*.46)
+    or (mode=='style' and styleBottom)
     or (664+extraH*.36)
   local visible=math.max(100,height-scrollTop-scrollBottom)
   local total=math.max(visible,bottomEdge-scrollTop+20)
@@ -711,6 +737,9 @@ function manager:BuildOptions(pane)
   local old=not reset and viewport.GetVerticalScroll and viewport:GetVerticalScroll() or 0
   local position=scrollTo(old)
   scrollbar:SetValue(position)
+ end
+ self._updateFrameScroll=function(reset)
+  updateScroll(outer:GetWidth(),outer:GetHeight(),reset)
  end
  self._frameOptionScroll={viewport=viewport,canvas=canvas,content=scrollChild,
   bar=scrollbar,range=function()return scrollLimit end,

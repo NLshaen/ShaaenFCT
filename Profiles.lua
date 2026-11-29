@@ -9,7 +9,8 @@ local frameFields={x={-1500,1500},y={-1000,1000},scale={.5,2},
  nameplateX={-250,250},nameplateY={-250,250},enabled='boolean',locked='boolean',
  animationPreset='preset',}
 local styleFields={opacity={.3,1},width={100,460},height={28,180},
- backgroundEnabled='boolean',borderEnabled='boolean'}
+ backgroundEnabled='boolean',borderEnabled='boolean',
+ viewXPText='boolean',viewMoneyText='boolean',viewReputationText='boolean'}
 local presets={global=true,arc=true,popup=true,float=true,bounce=true,pow=true}
 local directions={left=true,right=true,alternate=true,random=true}
 local vertical={up=true,down=true,alternate=true,random=true}

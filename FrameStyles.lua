@@ -149,6 +149,30 @@ function manager:BuildStyleOptions(pane)
  toggle('backgroundEnabled','Preview background',-613)
  toggle('borderEnabled','Preview border',-651)
 
+ -- EXTRA visibility switches match the graphic ON/OFF control in General.
+ -- These are channel-specific settings, not Blizzard native FCT CVars.
+ local extraSwitchRows={}
+ for i,entry in ipairs({
+  {'viewXPText','VIEW XP TEXT'},
+  {'viewMoneyText','VIEW MONEY TEXT'},
+  {'viewReputationText','VIEW REPUTATION TEXT'},
+ }) do
+  local key,title=entry[1],entry[2]
+  local y=-690-(i-1)*39
+  local control=button(pane,title,234,32,function()
+   local st=current()
+   if st then save(key,not st[key]) end
+  end,function() local st=current();return st and st[key]==true end)
+  control:SetPoint('TOPLEFT',pane,'TOPLEFT',220,y)
+  if manager.StyleFrameToggle then
+   manager:StyleFrameToggle(control,function()
+    local st=current();return st and st[key]==true
+   end,false)
+  end
+  controls[key]=control
+  extraSwitchRows[#extraSwitchRows+1]={control=control,y=y}
+ end
+
  -- Deal uses two independent color rows: normal + critical. All other
  -- channels continue to show the classic single text-color row.
  local colorButtons={}
@@ -320,6 +344,14 @@ function manager:BuildStyleOptions(pane)
    position(entry.name,220,y)
    position(entry.control,389+extraW/2,y+8)
   end
+  local extra=manager:SelectedId()=='extra'
+  for _,entry in ipairs(extraSwitchRows) do
+   entry.control:SetShown(extra)
+   if extra then
+    position(entry.control,220,entry.y-extraH*.16)
+    entry.control:SetWidth(leftW)
+   end
+  end
   local deal=manager:SelectedId()=='damageDeal'
   for key,row in pairs(colorButtons) do
    local visible=(key=='textColor' and not deal) or
@@ -375,7 +407,8 @@ function manager:BuildStyleOptions(pane)
    if def.key==manager:SelectedId() then which:SetText('STYLE / '..def.name) end
   end
   for key,bar in pairs(controls) do
-   if bar.SetValue then
+   if bar.RefreshSwitch then bar:RefreshSwitch()
+   elseif bar.SetValue then
     bar:SetValue(key=='opacity' and math.floor(s.opacity*100+.5) or s[key])
     values[key].text:SetText(values[key].format(s[key]))
    else bar._text:SetText(s[key] and 'ON' or 'OFF') end
