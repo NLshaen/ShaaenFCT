@@ -51,7 +51,9 @@ assert "StyleDropdown(overkillPresetButton,overkillPresetPopup)" in core
 assert 'Add Combat Log Filter' in core and 'ShaaenFCT' in core
 style=(root/'FrameStyles.lua').read_text()
 assert "colorSelector('borderColor'" not in style
-assert "button(pane,'PREVIEW CURRENT',83,20" in style
+assert "button(pane,'PREVIEW CURRENT',232,30" in style
+assert "manager._relayoutStyleOptions=relayout" in style
+assert "local exampleText=" in style
 assert "manager:StyleDropdown(preset,presetPopup)" in style
 frame=(root/'FrameGlobal.lua').read_text()
 assert "manager:StyleDropdown(choose,sourcePopup)" in frame
@@ -113,4 +115,9 @@ assert 'UI PRESETS' in picker and 'presetChips' in picker
 assert 'StyleSlider(top,true)' in picker
 print('Universal graphic dropdown chevrons, theme selectors and color picker integration PASS')
 
-print('Custom picker, Blizzard critical color and PROFILE/Help text PASS')
+assert 'function self:RelayoutOptions(width,height)' in (root/'FrameManager.lua').read_text()
+assert 'function self:RelayoutOptions(width,height)' in (root/'ProfilesUI.lua').read_text()
+assert 'self._relayoutGlobalOptions=function(width,height)' in (root/'FrameGlobal.lua').read_text()
+assert 'FrameManager:RelayoutOptions(width,height)' in core
+assert 'Profiles:RelayoutOptions(width,height)' in core
+print('Responsive panels, native previews, PROFILE, and shared UI controls PASS')

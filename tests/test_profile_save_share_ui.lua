@@ -126,4 +126,14 @@ assert(p:GetActiveName()=='Imported theme','selecting a saved profile must not l
 local chosenBox=false
 for _,w in ipairs(widgets) do if w.kind=='EditBox' and w.text=='Graphic' then chosenBox=true end end
 assert(chosenBox,'choosing a dropdown entry did not update Profile Name')
-print('PASS profile UI: single save/share pane, no theme tab, profile import/export')
+assert(type(p.RelayoutOptions)=='function','PROFILE has no responsive layout callback')
+p:RelayoutOptions(1040,920)
+local resizedDropdown,largerShare=false,false
+for _,w in ipairs(widgets) do
+ if w.kind=='Frame' and w.w==770 and w.h==176 then resizedDropdown=true end
+ if w.kind=='ScrollFrame' and w.h and w.h>162 then largerShare=true end
+end
+assert(resizedDropdown,'Saved profile selector did not expand with the parent window')
+assert(largerShare,'Sharing text area did not grow when the window height increased')
+p:RelayoutOptions(755,760)
+print('PASS profile UI: responsive save/share, selection and theme-safe export/import')

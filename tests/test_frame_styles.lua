@@ -8,6 +8,8 @@ Frame.__index=function(t,k)
  return function(self,...) return nil end
 end
 function Frame:SetSize(w,h) self.w=w;self.h=h end
+function Frame:SetWidth(w) self.w=w end
+function Frame:SetHeight(h) self.h=h end
 function Frame:CreateTexture() local t=setmetatable({scripts={},parent=self},Frame);t.kind='Texture';all[#all+1]=t;return t end
 function Frame:CreateFontString() local t=setmetatable({scripts={},parent=self},Frame);t.kind='FontString';all[#all+1]=t;return t end
 function Frame:Show() self.shown=true end
@@ -384,8 +386,42 @@ for _,widget in ipairs(all) do
         'obsolete border color UI must not be shown for any frame')
 end
 assert(dropdownCount==2,'FRAME STYLE preset and GLOBAL source must both be dropdowns')
-assert(previewButton and previewButton.w==83 and previewButton.h==20,
-       'PREVIEW CURRENT must be 40% smaller')
+assert(previewButton and previewButton.w==232 and previewButton.h==30,
+       'PREVIEW CURRENT needs a legible full-width 232x30 control at minimum size')
+assert(mgr.RelayoutOptions,'FRAME must expose responsive geometry for every sub-tab')
+mgr:RelayoutOptions(1000,900)
+assert(previewButton.w>232,'PREVIEW CURRENT button did not grow with resized settings window')
+assert(mgr._relayoutStyleOptions and mgr._relayoutGlobalOptions,
+       'FRAME STYLE/GLOBAL did not register responsive layouts')
+local largePreviewWidth=previewButton.w
+mgr:Select('damageReceived')
+local receivedExample=false
+for _,w in ipairs(all) do
+ if w.kind=='FontString' and w.text=='-2,350' then receivedExample=true end
+end
+assert(receivedExample, 'Damage Received preview should show its minus sign')
+mgr:Select('healingReceived')
+local healingExample=false
+for _,w in ipairs(all) do
+ if w.kind=='FontString' and w.text=='+5,678' then healingExample=true end
+end
+assert(healingExample,'Healing preview should show a plus sign')
+mgr:RelayoutOptions(755,760)
+assert(previewButton.w==232 and largePreviewWidth>previewButton.w,
+       'Resizing to minimum should restore the fitted preview button')
+mgr:Select('ability')
+local abilityExample=false
+for _,w in ipairs(all) do
+ if w.kind=='FontString' and w.text=='OVERPOWER!' then abilityExample=true end
+end
+assert(abilityExample,'Ability preview must display a proc, not damage')
+mgr:Select('extra')
+local xpExample=false
+for _,w in ipairs(all) do
+ if w.kind=='FontString' and w.text=='+120 XP' then xpExample=true end
+end
+assert(xpExample,'Extra preview must display XP')
+mgr:Select('damageDeal')
 assert(frameHeader and frameHeader.point[5]==-134,
        'FRAME title must use Settings > General/Fonts header alignment')
 mgr:Select('healingReceived')
