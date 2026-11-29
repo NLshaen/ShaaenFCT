@@ -22,8 +22,14 @@ function W:SetHeight(h)self.h=h end
 function W:Show()self.shown=true end
 function W:Hide()self.shown=false end
 function W:SetShown(value)self.shown=value end
-function W:SetFont(path,size)self.font={path,size};return true end
-function W:SetText(v)self.text=v end
+function W:SetFont(path,size)self.font={path,size};self.explicitFont=true;return true end
+function W:SetText(v)
+ if self.kind=='FontString' then
+  assert(self.font, 'FontString:SetText(): Font not set')
+  assert(self.explicitFont, 'FontString:SetText() before UI font application')
+ end
+ self.text=v
+end
 function W:GetText()return self.text end
 function W:SetTextColor(r,g,b)self.rgb={r,g,b}end
 function W:SetScript(event,handler)self.scripts[event]=handler end
