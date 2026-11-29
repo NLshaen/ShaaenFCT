@@ -1,3 +1,13 @@
+# One arrow per dropdown — v0.7.48 local fix (NO PUSH)
+
+- Every dropdown uses a single small graphic down-chevron (new `Textures/DropdownChevron.tga`), aligned to the right and tinted by the active Settings > Style palette. The caret no longer depends on the selected interface font or Unicode glyph coverage.
+- Removed the previous glyph-based arrows from **General > Overkill**, the three **Fonts** selectors, the ten **Animation** direction selectors, and **PROFILE**. The two FRAME selectors already used the shared control and now get the same graphic chevron automatically.
+- Existing/obsolete text carets are hidden if passed to the shared dropdown styling helper. Reapplying a theme or restyling a dropdown reuses the same texture instead of adding another arrow.
+- All popup choices, selected values, personal profiles, animations and custom combat colors are unchanged. Texture tint follows the UI theme, not the combat text settings.
+- Local mocked Lua tests and ZIP checks pass. WoW Forever in-game validation remains necessary. No GitHub push, new tag or release.
+
+---
+
 # Unified color pickers and dropdowns — v0.7.48 local update (NO PUSH)
 
 - **Settings > Style** is now the single source of UI colors for every existing

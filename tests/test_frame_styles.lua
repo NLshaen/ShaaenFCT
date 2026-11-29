@@ -373,8 +373,10 @@ local dropdownCount,previewButton,frameHeader=0,nil,nil
 for _,widget in ipairs(all) do
  if widget._frameDropdownCaret then
   dropdownCount=dropdownCount+1
-  assert(widget._frameDropdownCaret.text=='▼')
+  assert(widget._frameDropdownCaret.kind=='Texture', 'dropdown arrow must be an image, not an old font glyph')
   assert(widget._frameDropdownCaret.point[1]=='RIGHT', 'caret not attached to right edge')
+  assert(widget._frameDropdownCaret.w==18 and widget._frameDropdownCaret.h==13, 'incorrect chevron dimensions')
+  assert(rawget(widget._frameDropdownCaret,'text')==nil, 'old arrow glyph still rendered')
  end
  if widget.kind=='FontString' and widget.text=='PREVIEW CURRENT' then previewButton=widget.parent end
  if widget.kind=='FontString' and widget.text=='Frame' then frameHeader=widget end
@@ -405,7 +407,7 @@ assert(mgr:GetUISkin()==glacier)
 for _,widget in ipairs(all) do
  if widget._frameDropdownSkin then
   local info=widget._frameDropdownSkin
-  assert(info.caret.rgb and math.abs(info.caret.rgb[1]-glacier.soft[1])<.001,
+  assert(info.caret.texture and math.abs(info.caret.texture[1]-glacier.soft[1])<.001,
          'FRAME dropdown arrow does not follow interface accent')
   assert(info.popupBG.texture and math.abs(info.popupBG.texture[1]-glacier.sidebar[1])<.001,
          'FRAME dropdown popup does not follow interface sidebar palette')
@@ -414,7 +416,7 @@ end
 assert(deal.style.normalDamageColor[1]==oldNormal and
        deal.style.criticalDamageColor[2]==oldCrit,
        'UI preset must never recolor gameplay text')
--- Existing Core/PROFILE arrows should be reused rather than duplicated.
+-- Old Core/PROFILE arrows must be retired and replaced by one graphic chevron.
 local sample=CreateFrame('Button',nil,UIParent)
 sample._text=sample:CreateFontString(nil,'OVERLAY','GameFontNormal')
 sample._text:SetFont('Fonts\\ARIALN.TTF',12,'OUTLINE')
@@ -423,8 +425,11 @@ local existing=sample:CreateFontString(nil,'OVERLAY','GameFontNormal')
 existing:SetFont('Fonts\\ARIALN.TTF',12,'OUTLINE')
 existing:SetText('▼')
 local samplePopup=CreateFrame('Frame',nil,UIParent)
-assert(mgr:StyleDropdown(sample,samplePopup,existing)==existing)
-assert(sample._frameDropdownCaret==existing)
+local newArrow=mgr:StyleDropdown(sample,samplePopup,existing)
+assert(newArrow~=existing and newArrow.kind=='Texture')
+assert(sample._frameDropdownCaret==newArrow)
+assert(existing.text=='' and existing.shown==false, 'obsolete text caret still visible')
+assert(mgr:StyleDropdown(sample,samplePopup)==newArrow, 'repeated styling created a duplicate chevron')
 assert(sample._frameDropdownSkin.popupBG.texture[1]==glacier.sidebar[1])
 -- The standalone color picker is skinned and offers the five theme accent
 -- swatches while still allowing completely custom RGB/HEX combat colors.
@@ -444,7 +449,7 @@ assert(changed and math.abs(changed[1]-.3)<.001,
 local emerald={accent={.33,.87,.62},soft={.68,1,.84},window={.057,.080,.073},
  sidebar={.070,.103,.092},button={.112,.160,.139},hover={.17,.64,.39}}
 mgr:SetUISkin(emerald)
-assert(math.abs(sample._frameDropdownCaret.rgb[1]-.68)<.001,
+assert(math.abs(sample._frameDropdownCaret.texture[1]-.68)<.001,
        'switching Settings > Style did not refresh existing dropdown caret')
 assert(math.abs(sample._frameDropdownSkin.popupBG.texture[1]-.070)<.001,
        'switching Settings > Style did not refresh existing popup')

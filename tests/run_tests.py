@@ -47,8 +47,7 @@ assert "valueSlider(general,'overkillDuration'" not in core
 assert "valueSlider(general,'overkillShakeIntensity'" not in core
 assert 'BuildPresetMotion(db.overkillAnimationPreset,true)' in core
 assert "section(general,'OVERKILL ANIMATION PRESET'" in core
-assert 'local overkillPresetCaret=' in core
-assert "overkillPresetCaret:SetPoint('RIGHT',overkillPresetButton,'RIGHT',-15,0)" in core
+assert "StyleDropdown(overkillPresetButton,overkillPresetPopup)" in core
 assert 'Add Combat Log Filter' in core and 'ShaaenFCT' in core
 style=(root/'FrameStyles.lua').read_text()
 assert "colorSelector('borderColor'" not in style
@@ -95,15 +94,23 @@ assert "criticalDamageColor=item.key=='damageDeal' and {1,1,0}" in (root/'FrameM
 # Every independent selector uses a right-aligned caret and the same live
 # theme adapter, including choices created in Core and the PROFILE panel.
 assert core.count('_G.ShaaenFCTFrameManager:StyleDropdown(')>=3
-assert 'trackUI(arrow,15)' in core, 'animation selectors must initialize fonts before caret text'
-assert 'StyleDropdown(pick,dropdownMenu,dropdownArrow)' in profile_ui
+assert 'trackUI(arrow,15)' not in core, 'old text arrow still created in animation selectors'
+assert 'StyleDropdown(pick,dropdownMenu)' in profile_ui
 skin=(root/'FrameUITheme.lua').read_text()
 assert 'function manager:GetUISkin()' in skin
 assert 'function manager:StyleDropdown(control,popup,existingCaret)' in skin
+assert "DropdownChevron.tga" in skin and "arrow:SetTexture(" in skin
+assert (root/'Textures/DropdownChevron.tga').is_file()
+# The old text-triangle is not rendered by any addon dropdown any more.
+for source in ('Core.lua','FrameUITheme.lua','ProfilesUI.lua','FrameStyles.lua','FrameGlobal.lua'):
+    assert '▼' not in (root/source).read_text(), f'old glyph remains in {source}'
+assert core.count('_G.ShaaenFCTFrameManager:StyleDropdown(')>=3
+assert "StyleDropdown(preset,presetPopup)" in style
+assert "StyleDropdown(choose,sourcePopup)" in (root/'FrameGlobal.lua').read_text()
 picker=(root/'FrameColorPicker.lua').read_text()
 assert 'manager:StyleButton(b,t' in picker
 assert 'UI PRESETS' in picker and 'presetChips' in picker
 assert 'StyleSlider(top,true)' in picker
-print('Universal dropdown caret, theme selector and color picker integration PASS')
+print('Universal graphic dropdown chevrons, theme selectors and color picker integration PASS')
 
 print('Custom picker, Blizzard critical color and PROFILE/Help text PASS')
