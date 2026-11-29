@@ -210,6 +210,7 @@ function manager:Refresh()
   if editing or active then f:Show() else f:Hide() end
  end
  if refresh then refresh() end
+ if self._refreshStyleOptions then self._refreshStyleOptions() end
 end
 function manager:SetEditMode(show)
  editing=(show==true)
@@ -302,12 +303,14 @@ end)
 function manager:BuildOptions(pane)
  if not pane or rows._ready then return end
  rows._ready=true
- local title=text(pane,'FRAME  /  FLOATING COMBAT TEXT ANCHORS',19,1,.75,.47)
- title:SetPoint('TOPLEFT',pane,'TOPLEFT',216,-181)
- local detail=text(pane,'Select a frame, unlock it and drag its on-screen outline.',12,.65,.70,.77)
- detail:SetPoint('TOPLEFT',pane,'TOPLEFT',218,-212)
+ local outer=pane
+ local title=text(outer,'FRAME  /  POSITION & APPEARANCE',19,1,.75,.47)
+ title:SetPoint('TOPLEFT',outer,'TOPLEFT',216,-181)
+ local anchors=CreateFrame('Frame',nil,outer)
+ anchors:SetAllPoints(outer)
+ pane=anchors
  for i,def in ipairs(definitions) do
-  local y=-237-(i-1)*47
+  local y=-270-(i-1)*45
   local row=button(pane,def.name,242,36,function()
    selected=def.key;if refresh then refresh() end
   end)
@@ -328,11 +331,11 @@ function manager:BuildOptions(pane)
   rows[def.key]={select=row,show=show,lock=lock,reset=reset}
  end
  local selectedText=text(pane,'SELECTED: DAMAGE DEAL FRAME',13,1,.72,.42)
- selectedText:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-491)
+ selectedText:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-505)
  local labels={}
  local controls={}
  local numbers={}
- for i,entry in ipairs({{'x','Horizontal X',-520,-750,750},{'y','Vertical Y',-553,-550,550},{'scale','Scale',-586,.5,2}}) do
+ for i,entry in ipairs({{'x','Horizontal X',-533,-750,750},{'y','Vertical Y',-566,-550,550},{'scale','Scale',-599,.5,2}}) do
   local key,heading,y,min,max=entry[1],entry[2],entry[3],entry[4],entry[5]
   labels[key]=text(pane,heading,12);labels[key]:SetPoint('TOPLEFT',pane,'TOPLEFT',220,y)
   numbers[key]=text(pane,'',12,1,.75,.47)
@@ -376,15 +379,36 @@ function manager:BuildOptions(pane)
   rows._updating=false
  end
  local hint=text(pane,'Show/Off mirrors events to the frame. Existing nameplate text is preserved.',11,.65,.69,.74)
- hint:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-636)
+ hint:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-635)
  local all=button(pane,'RESET ALL FRAMES',166,28,function()
   for _,def in ipairs(definitions) do manager:Reset(def.key) end
  end)
- all:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-662)
+ all:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-665)
  local unlock=button(pane,'UNLOCK ALL',150,28,function()
   for _,def in ipairs(definitions) do local c=manager:Setting(def.key);c.locked=false end
   manager:Refresh()
  end)
  unlock:SetPoint('LEFT',all,'RIGHT',12,0)
+ local stylePane=CreateFrame('Frame',nil,outer)
+ stylePane:SetAllPoints(outer);stylePane:Hide()
+ local globalPane=CreateFrame('Frame',nil,outer)
+ globalPane:SetAllPoints(outer);globalPane:Hide()
+ if self.BuildStyleOptions then self:BuildStyleOptions(stylePane) end
+ if self.BuildGlobalOptions then self:BuildGlobalOptions(globalPane) end
+ local tabs={anchors=anchors,style=stylePane,global=globalPane}
+ local names={{'anchors','ANCHORS'},{'style','STYLE'},{'global','GLOBAL'}}
+ local mode='anchors'
+ for i,item in ipairs(names) do
+  local b=button(outer,item[2],142,30,function()
+   mode=item[1]
+   for key,panel in pairs(tabs) do
+    if key==mode then panel:Show() else panel:Hide() end
+   end
+   if self._refreshStyleOptions then self._refreshStyleOptions() end
+   if self._refreshGlobalOptions then self._refreshGlobalOptions() end
+  end)
+  b:SetPoint('TOPLEFT',outer,'TOPLEFT',219+(i-1)*155,-221)
+  if b.SetFrameLevel and outer.GetFrameLevel then b:SetFrameLevel(outer:GetFrameLevel()+32) end
+ end
  self:Refresh()
 end
