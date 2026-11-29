@@ -94,7 +94,7 @@ function manager:BuildStyleOptions(pane)
  end
  local sharedTitle=caption(pane,'TYPOGRAPHY  /  SETTINGS > FONTS',12,{1,.70,.40})
  sharedTitle:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-380)
- local sharedHint=caption(pane,'Normal + critical fonts, size and outline are shared.',11)
+ local sharedHint=caption(pane,'Font, size and outline: globally shared',11)
  sharedHint:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-402)
  numeric('opacity','Opacity',-443,30,100,5,function(v)return tostring(math.floor(v*100+.5))..'%' end,function(v)return v/100 end)
  numeric('width','Width',-485,100,460,5,function(v)return tostring(v)..'px' end)
