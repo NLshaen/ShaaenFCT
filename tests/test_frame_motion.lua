@@ -21,6 +21,14 @@ for id,expected in pairs({damageDeal='bounce',healingReceived='float',damageRece
  assert(type(x)=='number' and type(y)=='number' and type(scale)=='number')
  assert(y==y and math.abs(y)<1000)
 end
+-- Overkill picks its own preset using the SAME motion engine, not a frame's mode.
+local independent=m:BuildPresetMotion('popup',true)
+assert(independent.mode=='popup' and independent.duration==shaaenFCTDB.popupDuration)
+local ix,iy,iscale=m:MotionAt(independent,.3)
+assert(type(ix)=='number' and type(iy)=='number' and iscale>1)
+assert(settings.damageDeal.animationPreset=='bounce','overkill choice mutated frame settings')
+local defaulted=m:BuildPresetMotion('invalid',true)
+assert(defaulted.mode=='float','invalid overkill preset must fall back safely')
 settings.extra.animationPreset='global'
 assert(m:AnimationPreset('extra')=='float')
 settings.extra.animationPreset='missing'

@@ -21,6 +21,7 @@ function W:SetWidth(w)self.w=w end
 function W:SetHeight(h)self.h=h end
 function W:Show()self.shown=true end
 function W:Hide()self.shown=false end
+function W:IsShown()return self.shown end
 function W:SetShown(value)self.shown=value end
 function W:SetFont(path,size)self.font={path,size};self.explicitFont=true;return true end
 function W:SetText(v)
@@ -80,6 +81,7 @@ amethyst:Click()
 assert(db.uiColorStyle=='amethyst' and changeCount==1,'theme not synchronized')
 assert(amethyst._selected,'theme card did not show active state')
 assert(p:Save('Graphic'))
+assert(p:GetActiveName()=='Graphic')
 local share=assert(p:Export('Graphic'))
 assert(share:find('uiColorStyle|s|amethyst',1,true),'graphic theme missing in share text')
 -- External Settings > Style edits the same setting.
@@ -89,6 +91,41 @@ assert(buttonWithText('GRAPHITE')._selected and not amethyst._selected)
 savenav:Click()
 assert(savenav._selected and not stylenav._selected)
 assert(p:Import(share,'Imported theme'))
+assert(p:GetActiveName()=='Graphic','import must not change active profile')
 assert(p:Load('Imported theme'))
 assert(db.uiColorStyle=='amethyst','loading the share did not restore theme')
+assert(p:GetActiveName()=='Imported theme')
+p._profilesRefresh()
+local currentLabel=false
+local profileNameBox=false
+local previousNext=false
+local selectedButton=nil
+for _,w in ipairs(widgets) do
+ if w.kind=='FontString' and w.text=='CURRENT PROFILE: Imported theme' then currentLabel=true end
+ if w.kind=='EditBox' and w.text=='Imported theme' then profileNameBox=true end
+ if w.kind=='FontString' and (w.text=='PREVIOUS' or w.text=='NEXT') then previousNext=true end
+ if w.kind=='Button' and w._text and w._text.text=='Imported theme' then selectedButton=w end
+end
+assert(currentLabel,'active profile name did not render in the UI')
+assert(not previousNext,'old PREVIOUS / NEXT buttons were not removed')
+assert(selectedButton,'saved profile dropdown not found')
+selectedButton:Click()
+local selectedRows=0
+for _,w in ipairs(widgets) do
+ if w.kind=='Button' and w.parent and w.parent.w==485 and w.parent.h==176 then selectedRows=selectedRows+1 end
+end
+assert(selectedRows==6,'drop-down menu did not create scrollable profile rows')
+local graphicChoice=nil
+for _,w in ipairs(widgets) do
+ if w.kind=='FontString' and w.text=='Graphic' and w.parent and w.parent.kind=='Button'
+  and w.parent.parent and w.parent.parent.w==485 and w.parent.parent.h==176 then
+  graphicChoice=w.parent;break
+ end
+end
+assert(graphicChoice,'dropdown did not populate named profile choices')
+graphicChoice:Click()
+assert(p:GetActiveName()=='Imported theme','selecting a saved profile must not load it')
+local chosenBox=false
+for _,w in ipairs(widgets) do if w.kind=='EditBox' and w.text=='Graphic' then chosenBox=true end end
+assert(chosenBox,'choosing a dropdown entry did not update Profile Name')
 print('PASS profile UI: global style, synced selection, shared font and text export')

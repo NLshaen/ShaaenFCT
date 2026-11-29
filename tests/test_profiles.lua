@@ -5,21 +5,24 @@ _G.ShaaenFCTFrameManager=frameManager
 local service=assert(loadfile('Profiles.lua'))('shaaenFCT') or _G.ShaaenFCTProfiles
 service=assert(_G.ShaaenFCTProfiles)
 local defaults={font='Arial',size=27,enabled=true,critScale=1.5,outline=true,
- animationStyle='arc',popupDuration=.85,damageSource='coverage',uiColorStyle='ember',
+ animationStyle='arc',overkillAnimationPreset='arc',popupDuration=.85,damageSource='coverage',uiColorStyle='ember',
  uiFont='Arial Narrow',windowScale=100,discordInvite='',settingsSection='general'}
 local ranges={size={10,70},critScale={1,2.5},popupDuration={.3,2.5}}
 local db={font='Custom Font',size=33,enabled=false,critScale=1.7,outline=false,
- animationStyle='pow',popupDuration=1.5,damageSource='coverage',uiColorStyle='glacier',
+ animationStyle='pow',overkillAnimationPreset='bounce',popupDuration=1.5,damageSource='coverage',uiColorStyle='glacier',
  uiFont='Arial Narrow',windowScale=103,discordInvite='PRIVATE_INVITE',settingsSection='frame',
  frameAnchors={damageDeal={x=-121,y=45,scale=1.1,enabled=true,
    animationPreset='bounce',style={opacity=.75,textColor={1,.45,.24},normalDamageColor={.12,.34,.56},criticalDamageColor={.91,.83,.17},width=215,borderEnabled=false}},
  extra={x=30,animationPreset='pow'}}}
 service:Configure(db,defaults,ranges)
+assert(service:GetActiveName()=='Default')
 assert(service:Save('Raid profile'))
+assert(service:GetActiveName()=='Raid profile' and db.activeProfile=='Raid profile')
 assert(db.savedProfiles['Raid profile'].font=='Custom Font')
 assert(db.savedProfiles['Raid profile'].frameAnchors.damageDeal.animationPreset=='bounce')
 local shared=assert(service:Export('Raid profile'))
 assert(shared:sub(1,5)=='SFC1:')
+assert(shared:find('overkillAnimationPreset|s|bounce',1,true))
 assert(shared:find('normalDamageColor',1,true) and shared:find('criticalDamageColor',1,true),
        'separate normal and critical colors missing from exported profile')
 assert(not shared:find('PRIVATE_INVITE',1,true),'private Discord invitation must not export')
@@ -33,7 +36,10 @@ assert(fresh.savedProfiles['Shared build'].frameAnchors.damageDeal.style.opacity
 assert(fresh.savedProfiles['Shared build'].frameAnchors.damageDeal.style.normalDamageColor[1]==.12)
 assert(fresh.savedProfiles['Shared build'].frameAnchors.damageDeal.style.criticalDamageColor[2]==.83)
 assert(fresh.font=='Arial','import must NOT auto-load over active settings')
+assert(service:GetActiveName()=='Default', 'import must NOT activate a shared profile')
 assert(service:Load('Shared build'))
+assert(service:GetActiveName()=='Shared build')
+assert(fresh.overkillAnimationPreset=='bounce')
 assert(fresh.font=='Custom Font' and fresh.animationStyle=='pow' and fresh.size==33)
 assert(fresh.frameAnchors.damageDeal.x==-121 and fresh.frameAnchors.damageDeal.animationPreset=='bounce')
 assert(fresh.frameAnchors.damageDeal.style.normalDamageColor[2]==.34)
@@ -43,14 +49,18 @@ assert(fresh.enabled==false and fresh.outline==false)
 assert(frameManager.last==fresh and frameManager.refreshes==1)
 assert(fresh.savedProfiles['Shared build']~=nil)
 assert(service:Save('Another'))
+assert(service:GetActiveName()=='Another')
 assert(#service:Names()==2)
 assert(service:Delete('Another') and #service:Names()==1)
+assert(service:GetActiveName()=='Default', 'deleting active profile must clear its identity')
 assert(not service:Save('invalid/name'))
 assert(not service:Import('SFC1:foo', 'Bad'))
 local tampered=shared:gsub('size|n|33','size|n|oops')
 assert(not service:Import(tampered,'Tampered'))
 local unknown=shared:gsub('size|n|33','execute_code|n|33')
 assert(not service:Import(unknown,'Unknown'))
+local invalidPreset=shared:gsub('overkillAnimationPreset|s|bounce','overkillAnimationPreset|s|execute')
+assert(not service:Import(invalidPreset,'Bad preset'))
 local sneaky=shared:gsub('criticalDamageColor','unauthorizedColor')
 assert(not service:Import(sneaky,'Bad Color Key'))
 local duplicate=shared..';size|n|33'

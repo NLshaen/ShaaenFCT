@@ -75,12 +75,18 @@ function service:BuildOptions(pane,skin,afterLoad,afterThemeChange,styleFont)
   else local col=currentSkin().soft;status:SetTextColor(col[1],col[2],col[3]) end
  end
  local selected=nil
+ local lastActiveName=service:GetActiveName()
  local deleteConfirm=nil
  local activeLabel=label('CURRENT PROFILE: '..service:GetActiveName(),11,220,-194,true)
  label('SELECTED PROFILE',12,220,-338,true)
  local dropdownText,dropdownMenu,renderOptions
  local function names() return service:Names() end
  local function refresh()
+  local current=service:GetActiveName()
+  if lastActiveName~=current then
+   selected=current;lastActiveName=current
+   name:SetText(current)
+  end
   local all=names()
   local found=false
   for _,n in ipairs(all) do if n==selected then found=true;break end end
@@ -130,15 +136,15 @@ function service:BuildOptions(pane,skin,afterLoad,afterThemeChange,styleFont)
  -- A small wheel-scrollable menu supports all 30 saved profiles without
  -- extending the settings window or obscuring controls when closed.
  local pick=button('Choose saved profile  ▼',220,-358,485,function() end)
+ -- Reuse the existing, font-initialized caption from the shared button UI.
  dropdownText=pick._text
- -- The helper creates its own FontString but does not assign it to the button.
- if not dropdownText then
-  dropdownText=pick:CreateFontString(nil,'OVERLAY','GameFontNormal')
-  uiFont(dropdownText,12)
-  dropdownText:SetPoint('LEFT',pick,'LEFT',11,0)
- end
  dropdownText:ClearAllPoints();dropdownText:SetPoint('LEFT',pick,'LEFT',13,0)
  dropdownText:SetText(selected or 'Choose saved profile')
+ local dropdownArrow=pick:CreateFontString(nil,'OVERLAY','GameFontNormal')
+ uiFont(dropdownArrow,12)
+ dropdownArrow:SetPoint('RIGHT',pick,'RIGHT',-14,0)
+ dropdownArrow:SetText('▼')
+ dropdownArrow:SetTextColor(.95,.78,.51)
  dropdownMenu=CreateFrame('Frame',nil,savePage)
  dropdownMenu:SetPoint('TOPLEFT',pick,'BOTTOMLEFT',0,-2)
  dropdownMenu:SetSize(485,176)

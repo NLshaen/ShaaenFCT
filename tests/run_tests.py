@@ -40,3 +40,14 @@ print('Syntax PASS')
 for script in ['test_frame_router.lua','test_frame_styles.lua','test_minimap_toggle.lua','test_profiles.lua','test_profile_global_style.lua','test_frame_motion.lua']:
     check(root / 'tests' / script, run=True)
 print('Mocked tests PASS')
+
+# The removed controls must not creep back into the General options UI.
+core=(root/'Core.lua').read_text()
+assert "valueSlider(general,'overkillDuration'" not in core
+assert "valueSlider(general,'overkillShakeIntensity'" not in core
+assert 'BuildPresetMotion(db.overkillAnimationPreset,true)' in core
+assert "section(general,'OVERKILL ANIMATION PRESET'" in core
+ui=(root/'ProfilesUI.lua').read_text()
+assert "button('PREVIOUS'" not in ui and "button('NEXT'" not in ui
+assert 'CURRENT PROFILE:' in ui and 'OnMouseWheel' in ui
+print('Profile and Overkill UI structure PASS')

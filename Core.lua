@@ -2038,6 +2038,7 @@ local function createWindow()
   else overkillPresetPopup:Show() end
  end)
  overkillPresetPopup:Hide()
+ general:SetScript('OnHide',function() overkillPresetPopup:Hide() end)
  refreshGeneral=function()
   enabled:RefreshSwitch(db.enabled)
   for key,row in pairs(choices) do row:RefreshSwitch(db.damageSource==key) end
@@ -2838,6 +2839,7 @@ engine:SetScript('OnEvent',function(_,event,...)
    if db[field]~='up' and db[field]~='down' and db[field]~='alternate' and db[field]~='random' then db[field]='up' end
   end
   if db.animationStyle~='arc' and db.animationStyle~='popup' and db.animationStyle~='float' and db.animationStyle~='bounce' and db.animationStyle~='pow' then db.animationStyle='arc' end
+  if db.overkillAnimationPreset~='arc' and db.overkillAnimationPreset~='popup' and db.overkillAnimationPreset~='float' and db.overkillAnimationPreset~='bounce' and db.overkillAnimationPreset~='pow' then db.overkillAnimationPreset='arc' end
  if type(db.powEnabled)~='boolean' then db.powEnabled=true end
   -- v0.7.42 removes the selectable Smart mode. Keep player / all choices.
   if db.damageSource~='coverage' and db.damageSource~='player' and db.damageSource~='all' then db.damageSource='coverage' end
