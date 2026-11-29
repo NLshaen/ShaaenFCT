@@ -16,8 +16,48 @@ local root, config, editing, selected = {}, nil, false, 'damageDeal'
 local refresh, rows = nil, {}
 local animations, textPool = {}, {}
 local defaults = {}
+local function copyColor(c)
+ return {c[1],c[2],c[3]}
+end
+local function defaultStyle(item)
+ return {
+  font='Arial Narrow', fontSize=22, outline=true, opacity=1,
+  width=205, height=44, backgroundEnabled=false, borderEnabled=true,
+  textColor=copyColor(item.color), borderColor=copyColor(item.color),
+ }
+end
 for _,item in ipairs(definitions) do
  defaults[item.key] = {x=item.x,y=item.y,scale=1,enabled=false,locked=true}
+end
+function manager:Definitions() return definitions end
+function manager:SelectedId() return selected end
+function manager:Select(id)
+ if not defaults[id] then return end
+ selected=id
+ if refresh then refresh() end
+ if self._refreshStyleOptions then self._refreshStyleOptions() end
+ if self._refreshGlobalOptions then self._refreshGlobalOptions() end
+end
+function manager:FontFor(name)
+ local media=_G.shaaenFCTMedia
+ if media and type(media.Fetch)=='function' then
+  local ok,path=pcall(media.Fetch,media,'font',name,true)
+  if ok and type(path)=='string' and path~='' then return path end
+ end
+ return 'Fonts\\ARIALN.TTF'
+end
+function manager:AvailableFonts()
+ local media=_G.shaaenFCTMedia
+ local names={'Arial Narrow'}
+ if media and type(media.List)=='function' then
+  local ok,result=pcall(media.List,media,'font')
+  if ok and type(result)=='table' then names=result end
+ end
+ local found=false
+ for _,name in ipairs(names) do if name=='Arial Narrow' then found=true;break end end
+ if not found then names[#names+1]='Arial Narrow' end
+ table.sort(names)
+ return names
 end
 
 local function limit(n, low, high, fallback)
@@ -61,6 +101,26 @@ function manager:Configure(db)
   old.scale=limit(old.scale,.5,2,1)
   if type(old.enabled)~='boolean' then old.enabled=def.enabled end
   if type(old.locked)~='boolean' then old.locked=true end
+  local template=defaultStyle(item)
+  local style=type(old.style)=='table' and old.style or {}
+  style.font=type(style.font)=='string' and style.font~='' and style.font or template.font
+  style.fontSize=limit(style.fontSize,10,70,template.fontSize)
+  style.opacity=limit(style.opacity,.30,1,template.opacity)
+  style.width=limit(style.width,100,460,template.width)
+  style.height=limit(style.height,28,180,template.height)
+  for _,k in ipairs({'outline','backgroundEnabled','borderEnabled'}) do
+   if type(style[k])~='boolean' then style[k]=template[k] end
+  end
+  for _,k in ipairs({'textColor','borderColor'}) do
+   local saved=style[k]
+   if type(saved)~='table' then saved={} end
+   style[k]={
+    limit(saved[1],0,1,template[k][1]),
+    limit(saved[2],0,1,template[k][2]),
+    limit(saved[3],0,1,template[k][3]),
+   }
+  end
+  old.style=style
   db.frameAnchors[item.key]=old
  end
  self:Refresh()
@@ -85,12 +145,19 @@ local function makeFrame(item)
  if f.SetClampedToScreen then f:SetClampedToScreen(true) end
  local shade=f:CreateTexture(nil,'BACKGROUND');shade:SetAllPoints()
  tint(shade,.08,.10,.14,.78)
- local edge=f:CreateTexture(nil,'ARTWORK')
- edge:SetPoint('TOPLEFT');edge:SetPoint('TOPRIGHT');edge:SetHeight(2)
- tint(edge,item.color[1],item.color[2],item.color[3],1)
+ local border={}
+ for _,side in ipairs({'TOP','BOTTOM','LEFT','RIGHT'}) do
+  local edge=f:CreateTexture(nil,'ARTWORK')
+  if side=='TOP' then edge:SetPoint('TOPLEFT');edge:SetPoint('TOPRIGHT');edge:SetHeight(2)
+  elseif side=='BOTTOM' then edge:SetPoint('BOTTOMLEFT');edge:SetPoint('BOTTOMRIGHT');edge:SetHeight(2)
+  elseif side=='LEFT' then edge:SetPoint('TOPLEFT');edge:SetPoint('BOTTOMLEFT');edge:SetWidth(2)
+  else edge:SetPoint('TOPRIGHT');edge:SetPoint('BOTTOMRIGHT');edge:SetWidth(2) end
+  tint(edge,item.color[1],item.color[2],item.color[3],1)
+  border[#border+1]=edge
+ end
  local title=text(f,item.name,12,item.color[1],item.color[2],item.color[3])
  title:SetPoint('CENTER')
- f._background=shade;f._edge=edge;f._label=title
+ f._background=shade;f._border=border;f._label=title
  f:SetScript('OnDragStart',function(self)
   local c=manager:Setting(item.key)
   if c and not c.locked and not (InCombatLockdown and InCombatLockdown()) then self:StartMoving() end
@@ -117,12 +184,30 @@ function manager:Refresh()
   if not root[item.key] then root[item.key]=makeFrame(item) end
   local f=root[item.key]
   local c=self:Setting(item.key)
+  local st=c.style
+  f:SetSize(st.width,st.height)
   positionFrame(f,c)
   f:EnableMouse(editing and not c.locked)
-  f._background:SetAlpha(editing and .95 or 0)
-  f._edge:SetAlpha(editing and 1 or 0)
-  f._label:SetAlpha(editing and 1 or 0)
-  if editing then f:Show() else f:Hide() end
+  f._background:SetAlpha(editing and (st.backgroundEnabled and st.opacity*.88 or st.opacity*.24) or (st.backgroundEnabled and st.opacity*.62 or 0))
+  for _,edge in ipairs(f._border) do
+   tint(edge,st.borderColor[1],st.borderColor[2],st.borderColor[3],1)
+   edge:SetAlpha(st.borderEnabled and st.opacity*(editing and 1 or .72) or 0)
+  end
+  f._label:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
+  local good=pcall(f._label.SetFont,f._label,self:FontFor(st.font),math.min(st.fontSize,18),st.outline and 'OUTLINE' or '')
+  if not good then f._label:SetFont('Fonts\\ARIALN.TTF',12,'OUTLINE') end
+  f._label:SetAlpha(editing and st.opacity or 0)
+  local active=false
+  for _,a in ipairs(animations) do
+   if a.parent==f then
+    active=true
+    local fs=a.fs
+    local ok=pcall(fs.SetFont,fs,self:FontFor(st.font),math.floor(st.fontSize*(a.critical and 1.28 or 1)+.5),st.outline and 'OUTLINE' or '')
+    if not ok then fs:SetFont('Fonts\\ARIALN.TTF',st.fontSize,'OUTLINE') end
+    fs:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
+   end
+  end
+  if editing or active then f:Show() else f:Hide() end
  end
  if refresh then refresh() end
 end
@@ -137,9 +222,35 @@ function manager:Reset(id)
  for k,v in pairs(def) do c[k]=v end
  self:Refresh()
 end
+function manager:ResetStyle(id)
+ local c=self:Setting(id)
+ if not c then return end
+ for _,item in ipairs(definitions) do
+  if item.key==id then c.style=defaultStyle(item);break end
+ end
+ self:Refresh()
+end
+function manager:CopyStyleToAll(id)
+ local from=self:Setting(id)
+ if not from then return end
+ local snapshot={}
+ for k,v in pairs(from.style) do
+  snapshot[k]=type(v)=='table' and copyColor(v) or v
+ end
+ for _,item in ipairs(definitions) do
+  local dest=self:Setting(item.key)
+  if dest then
+   dest.style={}
+   for k,v in pairs(snapshot) do
+    dest.style[k]=type(v)=='table' and copyColor(v) or v
+   end
+  end
+ end
+ self:Refresh()
+end
 -- Display read-only combat payloads without converting/inspecting secret values.
-function manager:ShowText(id,value,critical)
- if not config or not self:IsEnabled(id) or not root[id] then return false end
+function manager:ShowText(id,value,critical,preview)
+ if not config or (not preview and not self:IsEnabled(id)) or not root[id] then return false end
  local frame=root[id]
  local label=table.remove(textPool)
  if not label then label=frame:CreateFontString(nil,'OVERLAY') end
@@ -148,14 +259,16 @@ function manager:ShowText(id,value,critical)
  local item
  for _,def in ipairs(definitions) do if def.key==id then item=def;break end end
  if not item then return false end
- label:SetFont('Fonts\\ARIALN.TTF',critical and 28 or 22,'OUTLINE')
- label:SetTextColor(item.color[1],item.color[2],item.color[3])
+ local style=self:Setting(id).style
+ local okFont=pcall(label.SetFont,label,self:FontFor(style.font),math.floor(style.fontSize*(critical and 1.28 or 1)+.5),style.outline and 'OUTLINE' or '')
+ if not okFont then label:SetFont('Fonts\\ARIALN.TTF',style.fontSize,'OUTLINE') end
+ label:SetTextColor(style.textColor[1],style.textColor[2],style.textColor[3])
  local ok=pcall(label.SetText,label,value)
  if not ok then label:Hide();return false end
  local dx=math.random(-24,24)
  label:SetPoint('CENTER',frame,'CENTER',dx,0)
- label:SetAlpha(1);label:Show()
- animations[#animations+1]={fs=label,at=0,parent=frame,x=dx}
+ label:SetAlpha(style.opacity);label:Show()
+ animations[#animations+1]={fs=label,at=0,parent=frame,x=dx,id=id,critical=critical}
  -- Unhide the host frame only for the numeric text; editor graphics stay invisible.
  frame:Show()
  return true
@@ -172,7 +285,9 @@ ticker:SetScript('OnUpdate',function(_,elapsed)
    local p=a.at/1.15
    a.fs:ClearAllPoints()
    a.fs:SetPoint('CENTER',a.parent,'CENTER',a.x,12+68*p)
-   a.fs:SetAlpha(p<.62 and 1 or (1-p)/.38)
+   local c=manager:Setting(a.id)
+   local opacity=(c and c.style and c.style.opacity) or 1
+   a.fs:SetAlpha((p<.62 and 1 or (1-p)/.38)*opacity)
   end
  end
  if not editing then
