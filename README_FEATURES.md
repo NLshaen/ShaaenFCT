@@ -15,3 +15,19 @@ Open `/sfct` > Settings > FRAME. Three internal panels are available:
 All settings persist in `shaaenFCTDB.frameAnchors.<channel>.style`. Existing installations gain the new defaults without losing X/Y or enable values. Fonts must exist in Blizzard or an installed font-media package; no third-party font files are included.
 
 **Testing:** These changes have only been checked by local syntax and mocked UI tests. Final WoW Forever in-game testing is required. No push, release or new tag was created.
+
+## FRAME graphic interface harmonization (local changes)
+
+FRAME > ANCHORS, STYLE and GLOBAL now use the **same interface theme as Settings > Style**:
+Ember Orange, Glacier Blue, Emerald, Amethyst and Graphite. Selecting a preset
+updates the FRAME buttons, active tabs, accent bars, sliders, swatch borders,
+panel backgrounds, heading colors, hover effects and the shared interface font
+without reloading. FRAME has no separate theme selector: the existing global
+`uiColorStyle` setting is the single source of truth.
+
+This affects the configuration UI only. The five combat frames retain their
+individual `textColor`, `borderColor`, fonts, alpha, positions and sizes.
+No changes were made to game combat detection or native Blizzard FCT CVars.
+
+**No push, tag or release**. Syntax and mocked UI/theme tests passed; WoW Forever
+client validation remains outstanding.
