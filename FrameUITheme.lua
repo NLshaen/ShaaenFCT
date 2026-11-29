@@ -1,0 +1,137 @@
+-- ShaaenFCT / FRAME interface skin.
+-- Uses the exact palette supplied by Core.lua > Settings > Style.  This palette
+-- styles configuration controls ONLY; never apply it to combat numbers.
+local manager = _G.ShaaenFCTFrameManager
+if not manager then return end
+
+local fallback={
+ accent={1,.59,.30}, soft={1,.77,.54}, window={.067,.078,.094},
+ sidebar={.080,.092,.113}, button={.135,.15,.19}, hover={.85,.42,.15}
+}
+local skin=fallback
+local controls={}
+local function tint(tx,color,alpha)
+ if not tx or not color then return end
+ if tx.SetColorTexture then tx:SetColorTexture(color[1],color[2],color[3],alpha or 1)
+ else tx:SetTexture('Interface\\Buttons\\WHITE8X8');tx:SetVertexColor(color[1],color[2],color[3],alpha or 1) end
+end
+local function colorFor(role)
+ if role=='accent' then return skin.soft end
+ if role=='title' then return { .98,.98,.99 } end
+ if role=='muted' then return { .64,.70,.77 } end
+ return { .91,.92,.95 }
+end
+local function interfaceFont(size)
+ local path='Fonts\\ARIALN.TTF'
+ local cfg=_G.shaaenFCTDB
+ if type(cfg)=='table' and type(cfg.uiFont)=='string' then
+  path=manager:FontFor(cfg.uiFont)
+ end
+ return path,size or 12
+end
+local function applyFont(fs,size)
+ local path,sz=interfaceFont(size)
+ local ok=pcall(fs.SetFont,fs,path,sz,'OUTLINE')
+ if not ok then pcall(fs.SetFont,fs,'Fonts\\ARIALN.TTF',sz,'OUTLINE') end
+end
+local function active(item)
+ if type(item.selected)=='function' then
+  local ok,result=pcall(item.selected)
+  return ok and result==true
+ end
+ return false
+end
+local function apply(item)
+ local typ,node=item.kind,item.node
+ if typ=='text' then
+  applyFont(node,item.size)
+  if item.role~='keep' then
+   local c=colorFor(item.role);node:SetTextColor(c[1],c[2],c[3])
+  end
+ elseif typ=='surface' then
+  tint(item.texture,item.role=='window' and skin.window or skin.sidebar,item.opacity or .96)
+  if item.stripe then tint(item.stripe,skin.accent,1) end
+ elseif typ=='slider' then
+  tint(node,item.accent and skin.accent or { .30,.35,.41 })
+ elseif typ=='button' then
+  local chosen=active(item)
+  local base=chosen and skin.sidebar or skin.button
+  tint(item.bg,base,1)
+  tint(item.stripe,chosen and skin.accent or { .29,.34,.39 },1)
+  tint(item.hover,skin.hover,1)
+  if item.label then
+   applyFont(item.label,item.fontSize or 12)
+   local c=chosen and skin.soft or colorFor('normal')
+   item.label:SetTextColor(c[1],c[2],c[3])
+  end
+ end
+end
+function manager:ApplyFrameTheme()
+ for _,item in ipairs(controls) do apply(item) end
+end
+function manager:SetUISkin(palette)
+ if type(palette)=='table' and palette.accent and palette.button and palette.soft then
+  skin=palette
+ else skin=fallback end
+ self:ApplyFrameTheme()
+end
+function manager:StyleText(fs,role,size)
+ if not fs then return end
+ local item={kind='text',node=fs,role=role or 'normal',size=size}
+ controls[#controls+1]=item
+ apply(item)
+ return fs
+end
+function manager:StyleSurface(parent,role,top,bottom)
+ -- The card occupies only the content area, never the navigation/sidebar.
+ local bg=parent:CreateTexture(nil,'BACKGROUND')
+ bg:SetPoint('TOPLEFT',parent,'TOPLEFT',215,top or -265)
+ bg:SetPoint('BOTTOMRIGHT',parent,'BOTTOMRIGHT',-34,bottom or 50)
+ local rule=parent:CreateTexture(nil,'ARTWORK')
+ rule:SetPoint('TOPLEFT',parent,'TOPLEFT',215,top or -265)
+ rule:SetSize(3,32)
+ local item={kind='surface',node=parent,texture=bg,stripe=rule,role=role,opacity=.93}
+ controls[#controls+1]=item
+ apply(item)
+ return bg
+end
+function manager:StyleSlider(track,accent)
+ local item={kind='slider',node=track,accent=accent==true}
+ controls[#controls+1]=item
+ apply(item)
+end
+function manager:StyleButton(b,label,selected)
+ if not b then return end
+ local bg=b._bg
+ if not bg then
+  bg=b:CreateTexture(nil,'BACKGROUND');bg:SetAllPoints(b)
+ end
+ local stripe=b._frameSkinStripe
+ if not stripe then
+  stripe=b:CreateTexture(nil,'ARTWORK')
+  stripe:SetPoint('TOPLEFT',b,'TOPLEFT',0,0)
+  stripe:SetPoint('BOTTOMLEFT',b,'BOTTOMLEFT',0,0)
+  stripe:SetWidth(2)
+  b._frameSkinStripe=stripe
+ end
+ local hover=b:CreateTexture(nil,'BACKGROUND',nil,1)
+ hover:SetAllPoints(b);hover:SetAlpha(0)
+ local item={kind='button',node=b,bg=bg,stripe=stripe,hover=hover,
+             label=label or b.label or b._text,selected=selected,fontSize=12}
+ controls[#controls+1]=item
+ local function animate(target)
+  b._frameHoverTarget=target
+  b:SetScript('OnUpdate',function(self,elapsed)
+   local value=hover:GetAlpha()
+   local nextValue=value+(self._frameHoverTarget-value)*math.min(1,elapsed*16)
+   if math.abs(nextValue-self._frameHoverTarget)<.008 then
+    nextValue=self._frameHoverTarget;self:SetScript('OnUpdate',nil)
+   end
+   hover:SetAlpha(nextValue)
+  end)
+ end
+ b:SetScript('OnEnter',function() animate(.27) end)
+ b:SetScript('OnLeave',function() animate(0) end)
+ apply(item)
+ return b
+end

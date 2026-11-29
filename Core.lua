@@ -2183,6 +2183,10 @@ local function createWindow()
    tintTexture(b._skinStripe,b._skinAccent and skin.accent or {.29,.34,.39})
    tintTexture(b._skinHover,skin.hover)
   end
+  -- The FRAME sub-tabs use the same live palette as Settings > Style.
+  if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.SetUISkin then
+   _G.ShaaenFCTFrameManager:SetUISkin(skin)
+  end
   markTabs()
   if animationPreview and animationPreview.ApplyTheme then animationPreview:ApplyTheme() end
  end
