@@ -230,3 +230,20 @@ editor switch. No GitHub push, tag or release.
 - Remove the older `Interface/AddOns/shaaenFCT` directory if both folders exist to prevent duplicate loading.
 - The saved-variable key remains `shaaenFCTDB` to preserve existing profiles and settings.
 - The minimap icon and local custom-font paths now use the exact `ShaaenFCT` folder case.
+
+## FRAME color picker, Blizzard critical yellow, and header cleanup (local)
+
+- **Settings > FRAME > STYLE:** click **RGB** beside a color palette. The custom
+  popup offers a saturation/value square, a vertical hue bar, HEX and RGB input
+  (press Enter), recent colors, a before/after preview, and Apply / Cancel.
+  Applying changes updates the corresponding live combat text; cancelling
+  returns to the saved pre-picker color. The color picker does not require
+  EllesmereUI to be installed.
+- Critical damage defaults to **#FFFF00** (bright Blizzard-style yellow).
+  Exact legacy default yellow values are migrated, while individual custom
+  normal and critical colors survive.
+- **Help:** remove the My Guild / Beta Testers line for Cyradis.
+- **Profile:** use Core's shared header design rather than a separate font-size
+  treatment for the `PROFILE / SAVE & SHARE` heading.
+- Regression tests cover color changes, cancel/accept, recent colors, HEX/RGB,
+  default-color migration and unchanged external settings. No push/tag.

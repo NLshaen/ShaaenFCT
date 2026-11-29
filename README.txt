@@ -1,3 +1,19 @@
+ShaaenFCT v0.7.48 | Custom FRAME color picker and interface fixes (local, no push)
+
+- Settings > FRAME > STYLE: the RGB button opens an independent color picker
+  with an HSV saturation/brightness square, hue strip, previous/new swatches,
+  HEX and RGB entry, five recent choices, Apply and Cancel. The existing
+  presets remain available, and each channel keeps its selected text color.
+- Damage Deal normal and critical colors have independent pickers. Critical
+  damage now defaults to Blizzard-style bright yellow (#FFFF00). Old untouched
+  critical-yellow defaults migrate; saved custom critical colors are kept.
+- Help: removed the My Guild / Beta Testers (Cyradis) line. The other sections
+  remain unchanged.
+- Profile: title and subtitle now use the same section-header style as
+  Animation, Help and About; Save & Share features remain available.
+- Colors are ordinary settings. Protected combat amounts are never examined.
+- All changes remain local: no GitHub push, tag or release.
+
 ShaaenFCT v0.7.48 | FRAME dropdown/style cleanup (local, no push)
 
 - Overkill animation selector has a right-aligned dropdown arrow like Fonts.

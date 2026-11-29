@@ -21,6 +21,8 @@ function Frame:SetValue(n)
 end
 function Frame:SetFont(path,size,outline) self.font={path,size,outline};return true end
 function Frame:SetText(value) self.text=value end
+function Frame:GetText() return self.text end
+function Frame:ClearFocus() self.focus=false end
 function Frame:SetTextColor(r,g,b) self.rgb={r,g,b} end
 function Frame:SetAlpha(n) self.alpha=n end
 function Frame:SetColorTexture(r,g,b,a) self.texture={r,g,b,a} end
@@ -43,7 +45,7 @@ shaaenFCTMedia={
  List=function()return {'Arial Narrow','TESTFONT'} end,
 }
 local base='./'
-for _,name in ipairs({'FrameManager.lua','FrameUITheme.lua','FrameStyles.lua','FramePreview.lua','FrameGlobal.lua'}) do
+for _,name in ipairs({'FrameManager.lua','FrameUITheme.lua','FrameColorPicker.lua','FrameStyles.lua','FramePreview.lua','FrameGlobal.lua'}) do
  assert(loadfile(base..name))('ShaaenFCT')
 end
 local mgr=assert(ShaaenFCTFrameManager)
@@ -51,6 +53,13 @@ local db={font='TESTFONT',critFont='Arial Narrow',size=29,critScale=1.7,outline=
  frameAnchors={damageDeal={enabled=true,x=-77,y=44,style={font='OLD_FONT',fontSize=62,outline=true,borderColor={.2,.3,.4}}},extra={enabled=false}}}
 mgr:Configure(db)
 assert(db.frameAnchors.damageDeal.style.borderColor==nil)
+assert(db.frameAnchors.damageDeal.style.criticalDamageColor[1]==1
+   and db.frameAnchors.damageDeal.style.criticalDamageColor[2]==1
+   and db.frameAnchors.damageDeal.style.criticalDamageColor[3]==0,
+   'default critical must use Blizzard #FFFF00')
+assert(mgr.FrameColorToHex({1,1,0})=='#FFFF00')
+assert(mgr.FrameHexToColor('#A2B3C4')[1]==162/255)
+assert(mgr.FrameHexToColor('invalid')==nil)
 assert(db.frameAnchors.damageDeal.x==-77)
 assert(db.frameAnchors.damageDeal.enabled==true)
 assert(db.frameAnchors.damageDeal.style.font==nil and db.frameAnchors.damageDeal.style.fontSize==nil and db.frameAnchors.damageDeal.style.outline==nil)
@@ -286,6 +295,79 @@ assert(click('UNLOCK ALL FRAMES'))
 assert(not db.frameAnchors.damageDeal.locked)
 assert(click('STYLE'))
 assert(mgr._refreshStyleOptions)
+-- Test our original custom color picker through its actual FRAME > STYLE button.
+-- HEX and RGB inputs must update the saved channel immediately, while Cancel
+-- restores the previous value even when a live preview has been shown.
+mgr:Select('damageDeal')
+local pickerButton
+for _,widget in ipairs(all) do
+ if widget.kind=='Button' and widget.point and widget.point[4]==689
+    and widget.point[5]==-385 and widget.scripts.OnClick then
+  pickerButton=widget;break
+ end
+end
+assert(pickerButton,'normal damage RGB picker button missing')
+local previousNormal={table.unpack(db.frameAnchors.damageDeal.style.normalDamageColor)}
+pickerButton.scripts.OnClick(pickerButton)
+local picker=assert(mgr._frameColorPicker,'custom picker popup was not created')
+assert(picker:IsShown() and picker._controls.hex,'popup must open with a HEX input')
+assert(#picker._controls.rgb==3 and #picker._controls.tiles>=200,
+       'Ellesmere-like picker must have RGB boxes and an interactive saturation square')
+local hexBox=picker._controls.hex
+hexBox:SetText('#2A6ABC')
+hexBox.scripts.OnEnterPressed(hexBox)
+local newNormal=db.frameAnchors.damageDeal.style.normalDamageColor
+assert(math.abs(newNormal[1]-42/255)<.0001 and
+       math.abs(newNormal[2]-106/255)<.0001 and
+       math.abs(newNormal[3]-188/255)<.0001,'HEX did not update live color')
+assert(mgr.FrameColorToHex(newNormal)=='#2A6ABC' or mgr.FrameColorToHex(newNormal)=='#2A6ABC')
+local function popupAction(text)
+ for _,w in ipairs(all) do
+  if w.kind=='Button' and w.parent==picker and w.scripts.OnClick then
+   for _,c in ipairs(all) do
+    if c.kind=='FontString' and c.parent==w and c.text==text then
+     w.scripts.OnClick(w);return true
+    end
+   end
+  end
+ end
+ return false
+end
+assert(popupAction('CANCEL'),'Cancel button absent')
+assert(not picker:IsShown())
+assert(math.abs(db.frameAnchors.damageDeal.style.normalDamageColor[1]-previousNormal[1])<.0001,
+       'Cancel must restore old color')
+pickerButton.scripts.OnClick(pickerButton)
+hexBox:SetText('#FF00AA')
+hexBox.scripts.OnEnterPressed(hexBox)
+assert(popupAction('APPLY COLOR'),'Apply Color button absent')
+assert(db.frameAnchors.damageDeal.style.normalDamageColor[1]==1
+       and db.frameAnchors.damageDeal.style.normalDamageColor[2]==0,
+       'Apply did not save the new normal color')
+pickerButton.scripts.OnClick(pickerButton)
+assert(picker._controls.chips[1].button.shown==true,'recent color chip not populated')
+picker._controls.rgb[1]:SetText('63')
+picker._controls.rgb[2]:SetText('127')
+picker._controls.rgb[3]:SetText('191')
+picker._controls.rgb[3].scripts.OnEnterPressed(picker._controls.rgb[3])
+assert(math.abs(db.frameAnchors.damageDeal.style.normalDamageColor[1]-63/255)<.0001,
+       'RGB entry did not apply')
+mgr:CloseFrameColorPicker(true)
+assert(not picker:IsShown())
+assert(db.frameAnchors.damageDeal.style.normalDamageColor[1]==1,
+       'closed picker did not restore previous color')
+-- Preserve a custom critical yellow; only the exact old default should migrate.
+local customCritical={.91,.77,.31}
+local legacy=db.frameAnchors.damageDeal.style.criticalDamageColor
+legacy[1],legacy[2],legacy[3]=1,.86,.12
+mgr:Configure(db)
+assert(db.frameAnchors.damageDeal.style.criticalDamageColor[2]==1,
+       'legacy crit yellow did not migrate to Blizzard yellow')
+local current=db.frameAnchors.damageDeal.style.criticalDamageColor
+current[1],current[2],current[3]=table.unpack(customCritical)
+mgr:Configure(db)
+assert(math.abs(db.frameAnchors.damageDeal.style.criticalDamageColor[2]-.77)<.001,
+       'custom critical color was overwritten during migration')
 -- Every FRAME dropdown uses the same standalone right-side arrow as Fonts.
 local dropdownCount,previewButton,frameHeader=0,nil,nil
 for _,widget in ipairs(all) do
@@ -304,6 +386,7 @@ assert(previewButton and previewButton.w==83 and previewButton.h==20,
        'PREVIEW CURRENT must be 40% smaller')
 assert(frameHeader and frameHeader.point[5]==-134,
        'FRAME title must use Settings > General/Fonts header alignment')
+mgr:Select('healingReceived')
 assert(click('MOTION: GLOBAL'))
 assert(click('POW'))
 assert(db.frameAnchors.healingReceived.animationPreset=='pow', 'FRAME animation preset selection failed')

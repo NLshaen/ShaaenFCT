@@ -82,3 +82,14 @@ assert 'Interface\\\\AddOns\\\\ShaaenFCT\\\\Fonts\\\\' in (root/'Fonts'/'CustomF
 assert 'Interface\\\\AddOns\\\\shaaenFCT' not in (root/'Integration.lua').read_text()
 assert 'Interface\\\\AddOns\\\\shaaenFCT' not in (root/'Fonts'/'CustomFonts.lua').read_text()
 print('Case-sensitive addon folder, TOC, media and saved-variable compatibility PASS')
+
+# Profile title follows Core.header() like Animation, Help and About.
+profile_ui=(root/'ProfilesUI.lua').read_text()
+assert "label('PROFILE  /  SAVE & SHARE'" not in profile_ui
+assert "header(profilesPane,'Profile','Save & Share - manage your saved configurations')" in core
+assert "section(help,'MY GUILD  /  BETA TESTERS'" not in core
+assert 'Cyradis  -  Thanks for the in-game debugging help!' not in core
+# The two separate gameplay-critical colors are never overridden by the UI theme.
+assert 'FrameColorPicker.lua' in load_order
+assert "criticalDamageColor=item.key=='damageDeal' and {1,1,0}" in (root/'FrameManager.lua').read_text()
+print('Custom picker, Blizzard critical color and PROFILE/Help text PASS')
