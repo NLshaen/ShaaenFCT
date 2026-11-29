@@ -47,3 +47,16 @@ In `/sfct` > **Settings > FRAME > ANCHORS**, enable the relevant channel and unl
 The game client must actually emit an activation event for a proc; not every talent or proc on every WoW Forever build does so. Blizzard's combat data/secret-value restrictions still apply. The addon does not parse protected damage values, fabricate attribution, query unsupported APIs, or show a proc merely because a spell became usable. Money notifications show both gains (+) and spending (-) and avoid duplicate chat/total-money displays.
 
 This ZIP is a local v0.7.48 derivative with **no new GitHub tag, release or push**. Syntax checks and mock events passed; live WoW Forever checks remain necessary.
+
+## WoW Forever protected combat events (local fix)
+
+`COMBAT_TEXT_UPDATE` can provide an unreadable (secret) combat text type, and
+`C_CombatText.GetCurrentEventInfo()` can return a secret type even if the
+original event type was readable. The FrameEventRouter checks both values
+*before comparing them* and also guards spell IDs/names and `GetMoney()` values.
+Secret data is skipped rather than converted or guessed. If a protected
+`SPELL_ACTIVE` notification cannot be inspected, the Ability frame may omit
+that proc; this is a game-client API limitation, not a failed text renderer.
+
+Regression tests simulate protected event types, ability IDs and wallet values.
+These tests are not a substitute for an actual WoW Forever combat session.

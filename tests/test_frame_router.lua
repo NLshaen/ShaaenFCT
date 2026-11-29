@@ -106,4 +106,39 @@ assert(#outputs==5,'disabled Ability frame displayed a proc')
 db.enabled=false
 wallet=9736;fire('PLAYER_MONEY')
 assert(#outputs==5,'disabled addon displayed money')
-print('PASS frame router: native proc events, dedup, reputation, money, no duplicate and saved channel controls')
+-- Secret Value regressions: tainted combat text may arrive both as the event
+-- argument and as the result of C_CombatText.GetCurrentEventInfo().
+-- WoW's true secret strings cannot be created in ordinary Lua; these sentinels
+-- verify the API guards and that no protected payload is rendered.
+local secret=setmetatable({}, {__eq=function()error('secret compared')end})
+function issecretvalue(value)return rawequal(value,secret)end
+function canaccessvalue(value)return not rawequal(value,secret)end
+db.enabled=true
+db.frameAnchors.ability.enabled=true
+clock=32
+local count=#outputs
+fire('COMBAT_TEXT_UPDATE',secret,'EXECUTE')
+assert(#outputs==count,'secret event type must be ignored')
+C_CombatText={GetCurrentEventInfo=function()return secret,'EXECUTE'end}
+fire('COMBAT_TEXT_UPDATE','DAMAGE',12345)
+assert(#outputs==count,'secret fallback event type must be ignored')
+C_CombatText.GetCurrentEventInfo=function()return 'SPELL_ACTIVE',secret end
+fire('COMBAT_TEXT_UPDATE','DAMAGE',secret)
+assert(#outputs==count,'secret spell data must be ignored')
+C_CombatText.GetCurrentEventInfo=function()return 'SPELL_ACTIVE',12345 end
+fire('COMBAT_TEXT_UPDATE','DAMAGE',12345)
+assert(#outputs==count+1 and outputs[#outputs].value=='OVERPOWER',
+       'a public spell returned by the fallback must still work')
+count=#outputs
+fire('COMBAT_TEXT_UPDATE','SPELL_ACTIVE',secret)
+fire('SPELL_ACTIVATION_OVERLAY_SHOW',secret)
+assert(#outputs==count,'secret spell id must not be inspected')
+wallet=secret
+fire('PLAYER_MONEY')
+assert(#outputs==count,'secret money must not be compared')
+-- Some clients supply canaccessvalue() instead of issecretvalue().
+issecretvalue=nil
+C_CombatText.GetCurrentEventInfo=function()return secret,12345 end
+fire('COMBAT_TEXT_UPDATE','DAMAGE',12345)
+assert(#outputs==count,'canaccessvalue must also protect the fallback')
+print('PASS frame router: native proc events, dedup, reputation, money, protected event type/spell/wallet')
