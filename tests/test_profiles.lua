@@ -12,7 +12,7 @@ local db={font='Custom Font',size=33,enabled=false,critScale=1.7,outline=false,
  animationStyle='pow',popupDuration=1.5,damageSource='coverage',uiColorStyle='glacier',
  uiFont='Arial Narrow',windowScale=103,discordInvite='PRIVATE_INVITE',settingsSection='frame',
  frameAnchors={damageDeal={x=-121,y=45,scale=1.1,enabled=true,
-   animationPreset='bounce',style={opacity=.75,textColor={1,.45,.24},width=215,borderEnabled=false}},
+   animationPreset='bounce',style={opacity=.75,textColor={1,.45,.24},normalDamageColor={.12,.34,.56},criticalDamageColor={.91,.83,.17},width=215,borderEnabled=false}},
  extra={x=30,animationPreset='pow'}}}
 service:Configure(db,defaults,ranges)
 assert(service:Save('Raid profile'))
@@ -20,6 +20,8 @@ assert(db.savedProfiles['Raid profile'].font=='Custom Font')
 assert(db.savedProfiles['Raid profile'].frameAnchors.damageDeal.animationPreset=='bounce')
 local shared=assert(service:Export('Raid profile'))
 assert(shared:sub(1,5)=='SFC1:')
+assert(shared:find('normalDamageColor',1,true) and shared:find('criticalDamageColor',1,true),
+       'separate normal and critical colors missing from exported profile')
 assert(not shared:find('PRIVATE_INVITE',1,true),'private Discord invitation must not export')
 assert(not shared:find('settingsSection',1,true),'current GUI tab must not export')
 -- The portable code must reconstruct the same settings in a different account.
@@ -28,10 +30,14 @@ service:Configure(fresh,defaults,ranges)
 local ok,msg=service:Import(shared,'Shared build');assert(ok,msg)
 assert(fresh.savedProfiles['Shared build'].frameAnchors.damageDeal.animationPreset=='bounce')
 assert(fresh.savedProfiles['Shared build'].frameAnchors.damageDeal.style.opacity==.75)
+assert(fresh.savedProfiles['Shared build'].frameAnchors.damageDeal.style.normalDamageColor[1]==.12)
+assert(fresh.savedProfiles['Shared build'].frameAnchors.damageDeal.style.criticalDamageColor[2]==.83)
 assert(fresh.font=='Arial','import must NOT auto-load over active settings')
 assert(service:Load('Shared build'))
 assert(fresh.font=='Custom Font' and fresh.animationStyle=='pow' and fresh.size==33)
 assert(fresh.frameAnchors.damageDeal.x==-121 and fresh.frameAnchors.damageDeal.animationPreset=='bounce')
+assert(fresh.frameAnchors.damageDeal.style.normalDamageColor[2]==.34)
+assert(fresh.frameAnchors.damageDeal.style.criticalDamageColor[1]==.91)
 assert(fresh.frameAnchors.extra.animationPreset=='pow')
 assert(fresh.enabled==false and fresh.outline==false)
 assert(frameManager.last==fresh and frameManager.refreshes==1)
@@ -45,6 +51,8 @@ local tampered=shared:gsub('size|n|33','size|n|oops')
 assert(not service:Import(tampered,'Tampered'))
 local unknown=shared:gsub('size|n|33','execute_code|n|33')
 assert(not service:Import(unknown,'Unknown'))
+local sneaky=shared:gsub('criticalDamageColor','unauthorizedColor')
+assert(not service:Import(sneaky,'Bad Color Key'))
 local duplicate=shared..';size|n|33'
 assert(not service:Import(duplicate,'Duplicate'))
 local malicious=shared:gsub('font|s|Custom%%20Font','font|s|%%GG')

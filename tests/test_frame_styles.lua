@@ -11,6 +11,7 @@ function Frame:SetSize(w,h) self.w=w;self.h=h end
 function Frame:CreateTexture() local t=setmetatable({scripts={},parent=self},Frame);t.kind='Texture';all[#all+1]=t;return t end
 function Frame:CreateFontString() local t=setmetatable({scripts={},parent=self},Frame);t.kind='FontString';all[#all+1]=t;return t end
 function Frame:Show() self.shown=true end
+function Frame:SetShown(v) self.shown=v end
 function Frame:Hide() self.shown=false end
 function Frame:IsShown() return self.shown end
 function Frame:SetScript(which,fn) self.scripts=self.scripts or {};self.scripts[which]=fn end
@@ -101,6 +102,8 @@ style.opacity=.75
 style.width=245
 style.height=72
 style.textColor={.12,.34,.56}
+style.normalDamageColor={.12,.34,.56}
+style.criticalDamageColor={.98,.87,.03}
 style.borderColor={.45,.66,.78}
 mgr:Refresh()
 local frame
@@ -111,6 +114,25 @@ assert(frame and frame.w==245 and frame.h==72)
 assert(frame._label.rgb[1]==.12)
 assert(frame._border[1].texture[1]==.45)
 assert(mgr:ShowText('damageDeal',1234,false))
+assert(mgr:ShowText('damageDeal',9999,true))
+-- The text channel on nameplates must expose separate normal/critical colors.
+local normalColor,criticalColor=nil,nil
+for _,w in ipairs(all) do
+ if w.kind=='FontString' and w.parent==frame then
+  if w.text==1234 then normalColor=w.rgb end
+  if w.text==9999 then criticalColor=w.rgb end
+ end
+end
+assert(normalColor and normalColor[1]==.12 and normalColor[2]==.34)
+assert(criticalColor and criticalColor[1]==.98 and criticalColor[2]==.87)
+local routed=CreateFrame('Frame',nil,frame):CreateFontString()
+assert(mgr:StyleCombatText(routed,'damageDeal',true,.8)==.75)
+assert(routed.rgb[1]==.98 and routed.rgb[2]==.87)
+assert(mgr:StyleCombatText(routed,'damageDeal',false,1)==.75)
+assert(routed.rgb[1]==.12 and routed.rgb[2]==.34)
+local healing=CreateFrame('Frame',nil,frame):CreateFontString()
+assert(mgr:StyleCombatText(healing,'healingReceived',false,1))
+assert(healing.rgb[1]==db.frameAnchors.healingReceived.style.textColor[1])
 local fs=all[#all] -- Might be an unrelated frame; check the anchor directly instead.
 local found=false
 for _,widget in ipairs(all) do
@@ -143,6 +165,10 @@ assert(sharedMinus and sharedMinus.font[2]==33 and sharedMinus.font[3]=='OUTLINE
 mgr:CopyStyleToAll('damageDeal')
 assert(db.frameAnchors.healingReceived.style.font==nil)
 assert(db.frameAnchors.healingReceived.style.width==245)
+assert(db.frameAnchors.healingReceived.style.normalDamageColor==nil)
+assert(db.frameAnchors.healingReceived.style.criticalDamageColor==nil)
+assert(db.frameAnchors.damageDeal.style.normalDamageColor[1]==.12)
+assert(db.frameAnchors.damageDeal.style.criticalDamageColor[1]==.98)
 style.textColor[1]=.01
 assert(db.frameAnchors.healingReceived.style.textColor[1]==.12,'shared color table!')
 local oldX=deal.x
@@ -160,6 +186,16 @@ mgr:Select('ability')
 assert(mgr:SelectedId()=='ability')
 assert(mgr._refreshStyleOptions)
 assert(mgr._refreshGlobalOptions)
+local normalLabel,criticalLabel
+for _,w in ipairs(all) do
+ if w.kind=='FontString' and w.text=='Normal damage color' then normalLabel=w end
+ if w.kind=='FontString' and w.text=='Critical damage color' then criticalLabel=w end
+end
+assert(normalLabel and criticalLabel,'damage dealt color controls are missing')
+mgr:Select('damageDeal')
+assert(normalLabel.shown~=false and criticalLabel.shown~=false,'damage dealt options should be visible')
+mgr:Select('ability')
+assert(normalLabel.shown==false and criticalLabel.shown==false,'damage-only color controls leaked onto another frame')
 -- Settings > Style palette updates FRAME controls and the selected states,
 -- without rewriting any per-frame combat-text color or saved position.
 local originalTextColor={table.unpack(db.frameAnchors.damageDeal.style.textColor)}

@@ -1,3 +1,17 @@
+## Damage Deal: normal and critical text colors (local fix, no push)
+
+In `/sfct` > **Settings > FRAME > STYLE > DEAL**, the right column now has
+**Normal damage color** and **Critical damage color** swatch palettes, plus
+an independent **Border color** option. Both damage types are shown in the
+live preview using the shared Settings > Fonts values.
+
+The chosen colors affect Coverage text attached to target nameplates. The
+font, critical size, animation, protected damage payload, and nameplate
+position are unchanged. Other channels retain their own single Text color.
+Existing saved `textColor` values migrate to both new values to preserve the
+previous appearance. A new frame defaults to orange normal and yellow critical.
+Both colors are included in saved, imported and exported profiles.
+
 # ShaaenFCT 0.7.48 local source
 
 Source baseline: the published v0.7.48 Core.lua and related addon files.
