@@ -121,6 +121,14 @@ local function validName(name)
  if #name<1 or #name>32 or not name:match('^[%w _%-]+$') then return nil end
  return name
 end
+-- The last explicitly saved or loaded profile is the active profile.  Its
+-- identity is local account state, never a field in a shared configuration.
+function profile:GetActiveName()
+ local name=db and db.activeProfile
+ if type(name)=='string' and validName(name) and type(db.savedProfiles)=='table'
+  and type(db.savedProfiles[name])=='table' then return name end
+ return 'Default'
+end
 function profile:Names()
  local list={}
  if not db then return list end
@@ -135,6 +143,7 @@ function profile:Save(name)
  if not name then return false,'Profile name: 1-32 letters, numbers, spaces, _ or -' end
  if #self:Names()>=30 and not db.savedProfiles[name] then return false,'Maximum 30 saved profiles' end
  db.savedProfiles[name]=self:Snapshot()
+ db.activeProfile=name
  return true,'Saved profile: '..name
 end
 function profile:Load(name)
@@ -146,12 +155,14 @@ function profile:Load(name)
   if not excluded[key] then db[key]=snapshot[key] end
  end
  db.frameAnchors=snapshot.frameAnchors
+ db.activeProfile=name
  if _G.ShaaenFCTFrameManager then _G.ShaaenFCTFrameManager:Configure(db) end
  return true,'Loaded profile: '..name
 end
 function profile:Delete(name)
  if not db or not db.savedProfiles or not db.savedProfiles[name] then return false,'Profile not found' end
  db.savedProfiles[name]=nil
+ if db.activeProfile==name then db.activeProfile=nil end
  return true,'Deleted profile: '..name
 end
 local function escape(value)
