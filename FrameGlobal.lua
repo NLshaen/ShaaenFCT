@@ -22,7 +22,7 @@ local function button(parent,name,x,y,w,h,callback,selected)
  b:SetScript('OnClick',callback)
  b:SetScript('OnEnter',function() tint(bg,.38,.25,.15) end)
  b:SetScript('OnLeave',function() tint(bg,.23,.21,.22) end)
- b._bg=bg
+ b._bg=bg;b._text=label
  if manager.StyleButton then manager:StyleButton(b,label,selected) end
  return b
 end
@@ -50,12 +50,24 @@ function manager:BuildGlobalOptions(pane)
   for _,def in ipairs(manager:Definitions()) do if def.key==id then return def.name end end
   return 'DAMAGE DEAL FRAME'
  end
- local choose=button(pane,'CHOOSE SOURCE',219,-396,220,35,function()
-  local defs=manager:Definitions()
-  for i,def in ipairs(defs) do
-   if def.key==manager:SelectedId() then manager:Select(defs[i%#defs+1].key);break end
-  end
+ -- A real dropdown replaces the old click-to-cycle selector.
+ local choose=button(pane,'CHOOSE SOURCE',219,-396,220,35,function() end)
+ local sourcePopup=CreateFrame('Frame',nil,pane)
+ sourcePopup:SetFrameStrata('TOOLTIP')
+ sourcePopup:SetSize(220,177)
+ sourcePopup:SetPoint('BOTTOMLEFT',choose,'TOPLEFT',0,3)
+ if manager.StyleDropdown then manager:StyleDropdown(choose,sourcePopup) end
+ for index,def in ipairs(manager:Definitions()) do
+  local item=button(sourcePopup,def.name,6,-5-(index-1)*34,208,32,function()
+   manager:Select(def.key)
+   sourcePopup:Hide()
+  end,function() return manager:SelectedId()==def.key end)
+ end
+ choose:SetScript('OnClick',function()
+  if sourcePopup:IsShown() then sourcePopup:Hide() else sourcePopup:Show() end
  end)
+ sourcePopup:Hide()
+ pane:SetScript('OnHide',function() sourcePopup:Hide() end)
  button(pane,'COPY SELECTED STYLE TO ALL',451,-396,256,35,function()
   manager:CopyStyleToAll(manager:SelectedId())
  end)

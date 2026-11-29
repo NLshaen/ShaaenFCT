@@ -469,14 +469,22 @@ function manager:BuildOptions(pane)
  if not pane or rows._ready then return end
  rows._ready=true
  local outer=pane
- local title=text(outer,'FRAME  /  POSITION & APPEARANCE',19,1,.75,.47)
- title:SetPoint('TOPLEFT',outer,'TOPLEFT',216,-181)
- if self.StyleText then self:StyleText(title,'title',19) end
+ -- Match the header hierarchy/geometry of Settings > General, Style and Fonts.
+ local title=text(outer,'Frame',24,.98,.98,.99)
+ title:SetPoint('TOPLEFT',outer,'TOPLEFT',215,-134)
+ if self.StyleText then self:StyleText(title,'title',24) end
+ local subtitle=text(outer,'Manage combat-text anchors, styles and presets',12,.61,.66,.72)
+ subtitle:SetPoint('TOPLEFT',outer,'TOPLEFT',215,-169)
+ if self.StyleText then self:StyleText(subtitle,'muted',12) end
  local headerRule=outer:CreateTexture(nil,'ARTWORK')
- headerRule:SetPoint('TOPLEFT',outer,'TOPLEFT',215,-207)
- headerRule:SetPoint('TOPRIGHT',outer,'TOPRIGHT',-35,-207)
+ headerRule:SetPoint('TOPLEFT',outer,'TOPLEFT',215,-192)
+ headerRule:SetPoint('TOPRIGHT',outer,'TOPRIGHT',-35,-192)
  headerRule:SetHeight(1)
  if self.StyleSlider then self:StyleSlider(headerRule,false) end
+ local accentRule=outer:CreateTexture(nil,'OVERLAY')
+ accentRule:SetPoint('TOPLEFT',outer,'TOPLEFT',215,-192)
+ accentRule:SetSize(60,2)
+ if self.StyleSlider then self:StyleSlider(accentRule,true) end
  local anchors=CreateFrame('Frame',nil,outer)
  anchors:SetAllPoints(outer)
  pane=anchors

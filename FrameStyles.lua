@@ -100,8 +100,8 @@ function manager:BuildStyleOptions(pane)
  local presetPopup=CreateFrame('Frame',nil,pane)
  presetPopup:SetFrameStrata('TOOLTIP');presetPopup:SetSize(234,188)
  presetPopup:SetPoint('TOPLEFT',preset,'BOTTOMLEFT',0,-2)
- local popupShade=presetPopup:CreateTexture(nil,'BACKGROUND');popupShade:SetAllPoints()
- tint(popupShade,{.10,.13,.17},1)
+ -- Reuse Settings > Style palette, UI font and caret conventions.
+ if manager.StyleDropdown then manager:StyleDropdown(preset,presetPopup) end
  for i,key in ipairs(choices) do
   local item=button(presetPopup,string.upper(key),218,27,function()
    local c=manager:Setting(manager:SelectedId())
@@ -114,6 +114,7 @@ function manager:BuildStyleOptions(pane)
   if presetPopup:IsShown() then presetPopup:Hide() else presetPopup:Show() end
  end)
  presetPopup:Hide()
+ pane:SetScript('OnHide',function() presetPopup:Hide() end)
  local sharedTitle=caption(pane,'TYPOGRAPHY  /  SETTINGS > FONTS',12,{1,.70,.40})
  sharedTitle:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-438)
  local sharedHint=caption(pane,'Fonts and outline: globally shared',11)
@@ -194,7 +195,7 @@ function manager:BuildStyleOptions(pane)
   local c=manager:Setting(manager:SelectedId());if not c then return end
   refreshing=true
   local s=c.style
-  preset._text:SetText('MOTION: '..string.upper(c.animationPreset or 'global')..'  ▼')
+  preset._text:SetText('MOTION: '..string.upper(c.animationPreset or 'global'))
   presetPopup:Hide()
   for _,def in ipairs(manager:Definitions()) do
    if def.key==manager:SelectedId() then which:SetText('STYLE / '..def.name) end

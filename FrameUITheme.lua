@@ -31,8 +31,8 @@ local function interfaceFont(size)
 end
 local function applyFont(fs,size)
  local path,sz=interfaceFont(size)
- local ok=pcall(fs.SetFont,fs,path,sz,'OUTLINE')
- if not ok then pcall(fs.SetFont,fs,'Fonts\\ARIALN.TTF',sz,'OUTLINE') end
+ local ok,worked=pcall(fs.SetFont,fs,path,sz,'OUTLINE')
+ if not ok or worked==false then pcall(fs.SetFont,fs,'Fonts\\ARIALN.TTF',sz,'OUTLINE') end
 end
 local function active(item)
  if type(item.selected)=='function' then
@@ -160,4 +160,33 @@ function manager:StyleButton(b,label,selected)
  b:SetScript('OnLeave',function() animate(0) end)
  apply(item)
  return b
+end
+
+-- Uniform caret and themed popup shared by every FRAME dropdown. Unlike a
+-- decorative ▼ embedded in a value string, the arrow stays aligned with the
+-- right edge when the global Settings > Fonts interface font changes.
+function manager:StyleDropdown(control,popup)
+ if not control or not popup then return end
+ local label=control._text or control.label
+ if type(label)=='function' then label=nil end
+ if label then
+  label:ClearAllPoints()
+  label:SetPoint('LEFT',control,'LEFT',12,0)
+  if label.SetJustifyH then label:SetJustifyH('LEFT') end
+ end
+ local arrow=control:CreateFontString(nil,'OVERLAY','GameFontNormal')
+ arrow:SetPoint('RIGHT',control,'RIGHT',-12,0)
+ applyFont(arrow,16)
+ arrow:SetText('▼')
+ self:StyleText(arrow,'accent',16)
+ local shade=popup:CreateTexture(nil,'BACKGROUND')
+ shade:SetAllPoints(popup)
+ self:StyleFill(shade,'window',1)
+ local rule=popup:CreateTexture(nil,'ARTWORK')
+ rule:SetPoint('TOPLEFT',popup,'TOPLEFT',0,0)
+ rule:SetPoint('BOTTOMLEFT',popup,'BOTTOMLEFT',0,0)
+ rule:SetWidth(2)
+ self:StyleSlider(rule,true)
+ control._frameDropdownCaret=arrow
+ return arrow
 end
