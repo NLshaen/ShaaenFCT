@@ -302,3 +302,21 @@ editor switch. No GitHub push, tag or release.
   are not altered. No per-frame OnUpdate polling is used for reflow.
 - Lua syntax, simulated controls, reflow and ZIPs were checked. The changes
   still require validation in WoW Forever before publication.
+
+## Live FRAME normal/critical preview (local v0.7.48, no push)
+
+- FRAME > STYLE previews **both** normal and critical fonts for every channel:
+  Damage Deal, Healing Received, Damage Received, Ability and Extra.
+- It reads Settings > Fonts live, including font face, size, outline and
+  critical multiplier. Existing selected Damage Deal normal/critical colors are
+  displayed separately; the other channels retain their own text colors.
+- The preview area grows with the config window. Font strings are measured and
+  scaled only *inside* the preview to avoid clipping; gameplay font sizes do
+  not change. Both samples animate within their two rows with the currently
+  configured frame preset.
+- PREVIEW CURRENT triggers two unprotected sample texts (normal + critical)
+  on the selected anchor. Actual combat values remain untouched and editor
+  guides stay invisible during ordinary combat.
+- Syntax, five-channel preview switching, dynamic font refresh, large-font
+  fitting, min/max responsive layout and paired sample playback have mocked
+  regression tests. In-game validation in WoW Forever is still recommended.

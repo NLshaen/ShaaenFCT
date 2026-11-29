@@ -1,3 +1,18 @@
+ShaaenFCT v0.7.48 | LIVE normal & critical FRAME preview (LOCAL, NO PUSH)
+
+- Settings > FRAME > STYLE: every channel has two always-visible LIVE font
+  previews (NORMAL and CRITICAL), each using the configured font face, outline,
+  font size and critical scale from Settings > Fonts.
+- The preview window resizes horizontally and vertically with the addon;
+  numbers and spell/XP samples are fitted separately to prevent clipping.
+- Changing Settings > Fonts refreshes the FRAME examples automatically while
+  the page is open. Normal and critical examples use their channel colors.
+- Animated samples follow the channel animation preset in a small local area.
+  PREVIEW CURRENT also emits one safe normal and one critical example at the
+  selected anchor. No protected combat events are used for these samples.
+- In-game combat typography and saved font settings are unchanged.
+- All changes remain local. No GitHub push, tag or release.
+
 ShaaenFCT v0.7.48 | Responsive settings and FRAME preview (LOCAL, NO PUSH)
 
 - Window resizing now reflows controls throughout Settings, Animation,

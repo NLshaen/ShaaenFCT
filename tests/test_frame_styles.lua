@@ -54,7 +54,7 @@ shaaenFCTMedia={
  List=function()return {'Arial Narrow','TESTFONT'} end,
 }
 local base='./'
-for _,name in ipairs({'FrameManager.lua','FrameUITheme.lua','FrameColorPicker.lua','FrameStyles.lua','FramePreview.lua','FrameGlobal.lua'}) do
+for _,name in ipairs({'FrameManager.lua','FrameMotion.lua','FrameUITheme.lua','FrameColorPicker.lua','FrameStyles.lua','FramePreview.lua','FrameGlobal.lua'}) do
  assert(loadfile(base..name))('ShaaenFCT')
 end
 local mgr=assert(ShaaenFCTFrameManager)
@@ -237,6 +237,18 @@ local live=assert(mgr._liveStylePreview,'in-panel FRAME live preview missing')
 assert(live.normalLegend.text=='NORMAL' and live.criticalLegend.text=='CRITICAL')
 assert(live.normal.text=='OVERPOWER!' and live.critical.text=='EXECUTE!',
  'non-damage frames must preview a normal and a critical sample')
+for _,channel in ipairs({
+ {'damageDeal','1,284','12,840'},
+ {'healingReceived','+5,678','+12,840'},
+ {'damageReceived','-2,350','-9,840'},
+ {'ability','OVERPOWER!','EXECUTE!'},
+ {'extra','+120 XP','+250 XP'},
+}) do
+ mgr:Select(channel[1])
+ assert(live.normal.text==channel[2] and live.critical.text==channel[3],
+  'both live preview labels must update for '..channel[1])
+end
+mgr:Select('ability')
 local livePane=assert(live.stage.parent)
 livePane:SetShown(true)
 local onLive=assert(livePane:GetScript('OnUpdate'))
@@ -268,6 +280,7 @@ assert(live.critical.scale<=1 and live.critical.scale>0)
 assert(live.trigger.w>232,'Preview Current button must resize with its stage')
 -- Preview Current should emit a normal and critical sample at the selected
 -- movable anchor without attempting to convert protected combat payloads.
+live.trigger:GetScript('OnClick')(live.trigger)
 assert(mgr:PreviewPair('damageDeal'))
 local pairNormal,pairCrit=false,false
 for _,widget in ipairs(all) do
