@@ -457,21 +457,15 @@ local function disableNative()
 end
 local function enableNative()
  if not db then return end
- eachNativeFlag(function(key)
-  local saved=db.nativeFCTBackup and db.nativeFCTBackup[key]
-  if saved=='0' or saved=='1' then nativeSet(key,saved) end
- end)
- -- Native mode must always actually display Blizzard damage numbers even
- -- when first installed with that setting already disabled.
- if nativeGet('floatingCombatTextCombatDamage_v2')~=nil then
-  nativeSet('floatingCombatTextCombatDamage_v2','1')
- elseif nativeGet('floatingCombatTextCombatDamage')~=nil then
-  nativeSet('floatingCombatTextCombatDamage','1')
- elseif not filterWarned then
+ -- ON means ALL supported Blizzard floating-text switches are ON. Restoring
+ -- the original backup would leave some of them OFF, contrary to the toggle.
+ eachNativeFlag(function(key) nativeSet(key,'1') end)
+ if nativeGet('floatingCombatTextCombatDamage_v2')==nil
+    and nativeGet('floatingCombatTextCombatDamage')==nil
+    and not filterWarned then
   filterWarned=true
-  say('Blizzard FCT damage CVar is unavailable on this client.')
+  say('Blizzard FCT damage switch is not exposed by this client.')
  end
- if nativeGet('enableFloatingCombatText')~=nil then nativeSet('enableFloatingCombatText','1') end
 end
 local function enableFilteredLog()
  if not db or db.combatLogEnabled==false then return end
@@ -1930,7 +1924,8 @@ local function createWindow()
    -- Sources are mutually exclusive. Turning a selected non-Coverage source
    -- off returns to Coverage; never leave the engine with no valid source.
    if db.damageSource==key then
-    setSource(key=='coverage' and 'player' or 'coverage')
+    -- Clicking already-enabled Coverage must not accidentally enable native FCT.
+    if key~='coverage' then setSource('coverage') end
    else setSource(key) end
    refreshGeneral()
   end)
