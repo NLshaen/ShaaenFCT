@@ -15,5 +15,6 @@ FramePreview.lua
 FrameGlobal.lua
 CombatFilter.lua
 Core.lua
+FrameEventRouter.lua
 Integration.lua
 VersionNotifier.lua
