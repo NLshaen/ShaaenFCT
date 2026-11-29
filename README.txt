@@ -1,3 +1,13 @@
+ShaaenFCT v0.7.48 | Unified themed color pickers and dropdowns (NO PUSH)
+
+Settings > Style selects the theme shared by FRAME, General, Animation,
+Fonts, Profile dropdowns and the custom FRAME color picker. All selectors
+have right-aligned arrows, themed popup lists and selected-row highlights.
+The color picker also has Ember/Glacier/Emerald/Amethyst/Graphite accent
+swatches, alongside the HSV area, HEX/RGB entry and Apply/Cancel controls.
+Combat text colors remain independent and are not recolored by UI themes.
+WoW Forever in-game testing is still required. No push or tag was made.
+
 ShaaenFCT v0.7.48 | Custom FRAME color picker and interface fixes (local, no push)
 
 - Settings > FRAME > STYLE: the RGB button opens an independent color picker

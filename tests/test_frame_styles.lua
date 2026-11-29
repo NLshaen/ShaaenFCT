@@ -394,4 +394,61 @@ for _,widget in ipairs(all) do
  if widget.scripts and widget.scripts.OnUpdate then widget.scripts.OnUpdate(widget,1.20) end
 end
 assert(minus.shown==false, 'minus sign was not recycled after animation')
+-- Shared interface-theme controls must update immediately without touching
+-- the independently configured combat-damage colors.
+local glacier={accent={.34,.72,1},soft={.69,.87,1},window={.063,.080,.104},
+ sidebar={.073,.101,.132},button={.116,.163,.206},hover={.20,.53,.82}}
+local oldNormal=deal.style.normalDamageColor[1]
+local oldCrit=deal.style.criticalDamageColor[2]
+mgr:SetUISkin(glacier)
+assert(mgr:GetUISkin()==glacier)
+for _,widget in ipairs(all) do
+ if widget._frameDropdownSkin then
+  local info=widget._frameDropdownSkin
+  assert(info.caret.rgb and math.abs(info.caret.rgb[1]-glacier.soft[1])<.001,
+         'FRAME dropdown arrow does not follow interface accent')
+  assert(info.popupBG.texture and math.abs(info.popupBG.texture[1]-glacier.sidebar[1])<.001,
+         'FRAME dropdown popup does not follow interface sidebar palette')
+ end
+end
+assert(deal.style.normalDamageColor[1]==oldNormal and
+       deal.style.criticalDamageColor[2]==oldCrit,
+       'UI preset must never recolor gameplay text')
+-- Existing Core/PROFILE arrows should be reused rather than duplicated.
+local sample=CreateFrame('Button',nil,UIParent)
+sample._text=sample:CreateFontString(nil,'OVERLAY','GameFontNormal')
+sample._text:SetFont('Fonts\\ARIALN.TTF',12,'OUTLINE')
+sample._text:SetText('PRESET')
+local existing=sample:CreateFontString(nil,'OVERLAY','GameFontNormal')
+existing:SetFont('Fonts\\ARIALN.TTF',12,'OUTLINE')
+existing:SetText('▼')
+local samplePopup=CreateFrame('Frame',nil,UIParent)
+assert(mgr:StyleDropdown(sample,samplePopup,existing)==existing)
+assert(sample._frameDropdownCaret==existing)
+assert(sample._frameDropdownSkin.popupBG.texture[1]==glacier.sidebar[1])
+-- The standalone color picker is skinned and offers the five theme accent
+-- swatches while still allowing completely custom RGB/HEX combat colors.
+local changed
+mgr:OpenFrameColorPicker({.3,.4,.5},function(value) changed=value end)
+local themedPicker=assert(mgr._frameColorPicker)
+assert(themedPicker._controls.presetChips and #themedPicker._controls.presetChips==5)
+assert(themedPicker.base._color.texture and
+       math.abs(themedPicker.base._color.texture[1]-glacier.window[1])<.001,
+       'color picker window must use active theme background')
+themedPicker._controls.presetChips[2].button.scripts.OnClick()
+assert(changed and math.abs(changed[1]-.34)<.001 and math.abs(changed[2]-.72)<.001,
+       'theme accent swatch did not apply its new RGB color')
+mgr:CloseFrameColorPicker(true)
+assert(changed and math.abs(changed[1]-.3)<.001,
+       'closing themed picker must cancel unconfirmed color selection')
+local emerald={accent={.33,.87,.62},soft={.68,1,.84},window={.057,.080,.073},
+ sidebar={.070,.103,.092},button={.112,.160,.139},hover={.17,.64,.39}}
+mgr:SetUISkin(emerald)
+assert(math.abs(sample._frameDropdownCaret.rgb[1]-.68)<.001,
+       'switching Settings > Style did not refresh existing dropdown caret')
+assert(math.abs(sample._frameDropdownSkin.popupBG.texture[1]-.070)<.001,
+       'switching Settings > Style did not refresh existing popup')
+assert(math.abs(themedPicker.base._color.texture[1]-.057)<.001,
+       'switching Settings > Style did not refresh picker chrome')
+
 print('PASS: invisible combat anchors, protected incoming damage with minus, 5 styles and controls')

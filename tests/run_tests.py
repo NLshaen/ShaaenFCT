@@ -92,4 +92,18 @@ assert 'Cyradis  -  Thanks for the in-game debugging help!' not in core
 # The two separate gameplay-critical colors are never overridden by the UI theme.
 assert 'FrameColorPicker.lua' in load_order
 assert "criticalDamageColor=item.key=='damageDeal' and {1,1,0}" in (root/'FrameManager.lua').read_text()
+# Every independent selector uses a right-aligned caret and the same live
+# theme adapter, including choices created in Core and the PROFILE panel.
+assert core.count('_G.ShaaenFCTFrameManager:StyleDropdown(')>=3
+assert 'trackUI(arrow,15)' in core, 'animation selectors must initialize fonts before caret text'
+assert 'StyleDropdown(pick,dropdownMenu,dropdownArrow)' in profile_ui
+skin=(root/'FrameUITheme.lua').read_text()
+assert 'function manager:GetUISkin()' in skin
+assert 'function manager:StyleDropdown(control,popup,existingCaret)' in skin
+picker=(root/'FrameColorPicker.lua').read_text()
+assert 'manager:StyleButton(b,t' in picker
+assert 'UI PRESETS' in picker and 'presetChips' in picker
+assert 'StyleSlider(top,true)' in picker
+print('Universal dropdown caret, theme selector and color picker integration PASS')
+
 print('Custom picker, Blizzard critical color and PROFILE/Help text PASS')

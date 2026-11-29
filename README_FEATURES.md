@@ -1,3 +1,28 @@
+# Unified color pickers and dropdowns — v0.7.48 local update (NO PUSH)
+
+- **Settings > Style** is now the single source of UI colors for every existing
+  dropdown and the custom color picker. Changing Ember, Glacier, Emerald,
+  Amethyst or Graphite recolors selectors, arrows, popups, accent rails,
+  hover states, picker backgrounds, inputs and action buttons without reload.
+- Every existing dropdown has a real, right-aligned `▼` arrow, including
+  General > Overkill, all three Fonts selectors, the ten Animation direction
+  selectors, both FRAME selections and Profile > Selected Profile. Previously
+  created arrows are reused (no doubled caret). Selected options use the
+  active UI preset's highlight color.
+- **FRAME > STYLE** keeps its independent normal/critical and channel colors.
+  The color picker offers full HSV / HEX / RGB editing, Apply / Cancel, recent
+  colors and five new **UI PRESETS** quick color swatches; its controls follow
+  the interface theme. Choosing a UI preset color is optional and only updates
+  the selected channel color when explicitly applied.
+- Neither changing the UI theme nor opening any dropdown alters protected
+  combat values, the colors used on nameplates, or saved profiles.
+- Tested using Lua 5.4 syntax checks and mocked UI/theme events; **in-game
+  validation on WoW Forever is still required**.
+
+There are no new tags, pushes or published GitHub releases.
+
+---
+
 # Latest local fixes — FRAME dropdowns, style and preview (v0.7.48, no push)
 
 - **Settings > General > Overkill Animation Preset** has a separate right-aligned
