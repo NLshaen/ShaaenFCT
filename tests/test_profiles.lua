@@ -27,6 +27,15 @@ assert(shared:find('normalDamageColor',1,true) and shared:find('criticalDamageCo
        'separate normal and critical colors missing from exported profile')
 assert(not shared:find('PRIVATE_INVITE',1,true),'private Discord invitation must not export')
 assert(not shared:find('settingsSection',1,true),'current GUI tab must not export')
+assert(not shared:find('borderColor',1,true),'obsolete border colors must not export')
+-- Import old SFC1 exports with borderColor but silently discard the obsolete value.
+local legacy=shared..';frameAnchors.damageDeal.style.borderColor.1|n|0.5'
+local okLegacy,errLegacy=service:Import(legacy,'Legacy border')
+assert(okLegacy,errLegacy)
+assert(db.activeProfile=='Raid profile', 'legacy import must not activate automatically')
+assert(db.savedProfiles['Legacy border'].frameAnchors.damageDeal.style.borderColor==nil)
+service:Delete('Legacy border')
+
 -- The portable code must reconstruct the same settings in a different account.
 local fresh={frameAnchors={},font='Arial',size=27,enabled=true}
 service:Configure(fresh,defaults,ranges)

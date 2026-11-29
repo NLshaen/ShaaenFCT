@@ -48,8 +48,9 @@ for _,name in ipairs({'FrameManager.lua','FrameUITheme.lua','FrameStyles.lua','F
 end
 local mgr=assert(ShaaenFCTFrameManager)
 local db={font='TESTFONT',critFont='Arial Narrow',size=29,critScale=1.7,outline=false,
- frameAnchors={damageDeal={enabled=true,x=-77,y=44,style={font='OLD_FONT',fontSize=62,outline=true}},extra={enabled=false}}}
+ frameAnchors={damageDeal={enabled=true,x=-77,y=44,style={font='OLD_FONT',fontSize=62,outline=true,borderColor={.2,.3,.4}}},extra={enabled=false}}}
 mgr:Configure(db)
+assert(db.frameAnchors.damageDeal.style.borderColor==nil)
 assert(db.frameAnchors.damageDeal.x==-77)
 assert(db.frameAnchors.damageDeal.enabled==true)
 assert(db.frameAnchors.damageDeal.style.font==nil and db.frameAnchors.damageDeal.style.fontSize==nil and db.frameAnchors.damageDeal.style.outline==nil)
@@ -104,7 +105,6 @@ style.height=72
 style.textColor={.12,.34,.56}
 style.normalDamageColor={.12,.34,.56}
 style.criticalDamageColor={.98,.87,.03}
-style.borderColor={.45,.66,.78}
 mgr:Refresh()
 local frame
 for _,widget in ipairs(all) do
@@ -112,7 +112,8 @@ for _,widget in ipairs(all) do
 end
 assert(frame and frame.w==245 and frame.h==72)
 assert(frame._label.rgb[1]==.12)
-assert(frame._border[1].texture[1]==.45)
+assert(frame._border[1].texture[1]==1, 'editor guide border must use default channel tint')
+assert(deal.style.borderColor==nil)
 assert(mgr:ShowText('damageDeal',1234,false))
 assert(mgr:ShowText('damageDeal',9999,true))
 -- The text channel on nameplates must expose separate normal/critical colors.
@@ -271,6 +272,9 @@ local function click(label)
  return false
 end
 assert(click('GLOBAL'),'GLOBAL tab missing')
+assert(click('CHOOSE SOURCE'),'GLOBAL source dropdown missing')
+assert(click('HEALING RECEIVED FRAME'),'GLOBAL source popup could not select a frame')
+assert(mgr:SelectedId()=='healingReceived','GLOBAL dropdown did not change source')
 assert(click('COPY SELECTED STYLE TO ALL'),'copy all missing')
 assert(db.frameAnchors.extra.style.width==db.frameAnchors.ability.style.width)
 assert(click('PREVIEW ALL FRAMES'),'preview all missing')
@@ -282,6 +286,27 @@ assert(click('UNLOCK ALL FRAMES'))
 assert(not db.frameAnchors.damageDeal.locked)
 assert(click('STYLE'))
 assert(mgr._refreshStyleOptions)
+-- Every FRAME dropdown uses the same standalone right-side arrow as Fonts.
+local dropdownCount,previewButton,frameHeader=0,nil,nil
+for _,widget in ipairs(all) do
+ if widget._frameDropdownCaret then
+  dropdownCount=dropdownCount+1
+  assert(widget._frameDropdownCaret.text=='▼')
+  assert(widget._frameDropdownCaret.point[1]=='RIGHT', 'caret not attached to right edge')
+ end
+ if widget.kind=='FontString' and widget.text=='PREVIEW CURRENT' then previewButton=widget.parent end
+ if widget.kind=='FontString' and widget.text=='Frame' then frameHeader=widget end
+ assert(not(widget.kind=='FontString' and widget.text=='Border color'),
+        'obsolete border color UI must not be shown for any frame')
+end
+assert(dropdownCount==2,'FRAME STYLE preset and GLOBAL source must both be dropdowns')
+assert(previewButton and previewButton.w==83 and previewButton.h==20,
+       'PREVIEW CURRENT must be 40% smaller')
+assert(frameHeader and frameHeader.point[5]==-134,
+       'FRAME title must use Settings > General/Fonts header alignment')
+assert(click('MOTION: GLOBAL'))
+assert(click('POW'))
+assert(db.frameAnchors.healingReceived.animationPreset=='pow', 'FRAME animation preset selection failed')
 for _,widget in ipairs(all) do
  if widget.scripts and widget.scripts.OnUpdate then widget.scripts.OnUpdate(widget,1.20) end
 end

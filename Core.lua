@@ -2043,7 +2043,7 @@ local function createWindow()
  -- regardless of the selected preset's label or interface font.
  local overkillPresetCaret=overkillPresetButton:CreateFontString(nil,'OVERLAY','GameFontNormal')
  overkillPresetCaret:SetPoint('RIGHT',overkillPresetButton,'RIGHT',-15,0)
- setFont(overkillPresetCaret,17,db.uiFont or defaultUIFont)
+ trackUI(overkillPresetCaret,17)
  overkillPresetCaret:SetText('▼')
  uiAccentTexts[#uiAccentTexts+1]=overkillPresetCaret
  local overkillPresetPopup=CreateFrame('Frame',nil,general)

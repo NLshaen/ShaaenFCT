@@ -47,6 +47,16 @@ assert "valueSlider(general,'overkillDuration'" not in core
 assert "valueSlider(general,'overkillShakeIntensity'" not in core
 assert 'BuildPresetMotion(db.overkillAnimationPreset,true)' in core
 assert "section(general,'OVERKILL ANIMATION PRESET'" in core
+assert 'local overkillPresetCaret=' in core
+assert "overkillPresetCaret:SetPoint('RIGHT',overkillPresetButton,'RIGHT',-15,0)" in core
+assert 'Add Combat Log Filter' in core and 'ShaaenFCT' in core
+style=(root/'FrameStyles.lua').read_text()
+assert "colorSelector('borderColor'" not in style
+assert "button(pane,'PREVIEW CURRENT',83,20" in style
+assert "manager:StyleDropdown(preset,presetPopup)" in style
+frame=(root/'FrameGlobal.lua').read_text()
+assert "manager:StyleDropdown(choose,sourcePopup)" in frame
+
 ui=(root/'ProfilesUI.lua').read_text()
 assert "button('PREVIOUS'" not in ui and "button('NEXT'" not in ui
 assert 'CURRENT PROFILE:' in ui and 'OnMouseWheel' in ui
