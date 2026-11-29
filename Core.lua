@@ -1874,7 +1874,7 @@ local function createWindow()
  end
  nav('settings','SETTINGS',-95)
  nav('animation','ANIMATION',-147)
- nav('profiles','PROFILES',-199)
+ nav('profiles','PROFILE',-199)
  nav('help','HELP',-251)
  nav('about','ABOUT',-303)
  for i,entry in ipairs({{'general','GENERAL'},{'style','STYLE'},{'fonts','FONTS'},{'frame','FRAME'}}) do

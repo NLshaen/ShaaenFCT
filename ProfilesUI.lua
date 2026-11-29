@@ -38,7 +38,7 @@ function service:BuildOptions(pane,skin,afterLoad)
   tintables[#tintables+1]={bg=shade,label=text}
   return b
  end
- local head=label('PROFILES  /  SAVE & SHARE',20,220,-145,true)
+ local head=label('PROFILE  /  SAVE & SHARE',20,220,-145,true)
  label('Save the active configuration, load a saved profile, or share a text code.',12,220,-174)
  label('PROFILE NAME',12,220,-220,true)
  local name=CreateFrame('EditBox',nil,pane)
