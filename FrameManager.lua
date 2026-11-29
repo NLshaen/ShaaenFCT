@@ -73,9 +73,10 @@ local function text(parent,contents,size,r,g,b)
  fs:SetFont('Fonts\\ARIALN.TTF',size or 12,'OUTLINE')
  fs:SetText(contents)
  fs:SetTextColor(r or .95,g or .96,b or .98)
+ if manager.StyleText then manager:StyleText(fs,'normal',size or 12) end
  return fs
 end
-local function button(parent,label,width,height,fn)
+local function button(parent,label,width,height,fn,selected)
  local b=CreateFrame('Button',nil,parent)
  b:SetSize(width,height)
  local bg=b:CreateTexture(nil,'BACKGROUND');bg:SetAllPoints()
@@ -85,7 +86,8 @@ local function button(parent,label,width,height,fn)
  b:SetScript('OnClick',fn)
  b:SetScript('OnEnter',function() tint(bg,.26,.23,.21,1) end)
  b:SetScript('OnLeave',function() tint(bg,.17,.19,.23,.96) end)
- b.label=title
+ b.label=title;b._bg=bg
+ if manager.StyleButton then manager:StyleButton(b,title,selected) end
  return b
 end
 function manager:Configure(db)
@@ -211,6 +213,7 @@ function manager:Refresh()
  end
  if refresh then refresh() end
  if self._refreshStyleOptions then self._refreshStyleOptions() end
+ if self.ApplyFrameTheme then self:ApplyFrameTheme() end
 end
 function manager:SetEditMode(show)
  editing=(show==true)
@@ -306,6 +309,12 @@ function manager:BuildOptions(pane)
  local outer=pane
  local title=text(outer,'FRAME  /  POSITION & APPEARANCE',19,1,.75,.47)
  title:SetPoint('TOPLEFT',outer,'TOPLEFT',216,-181)
+ if self.StyleText then self:StyleText(title,'title',19) end
+ local headerRule=outer:CreateTexture(nil,'ARTWORK')
+ headerRule:SetPoint('TOPLEFT',outer,'TOPLEFT',215,-207)
+ headerRule:SetPoint('TOPRIGHT',outer,'TOPRIGHT',-35,-207)
+ headerRule:SetHeight(1)
+ if self.StyleSlider then self:StyleSlider(headerRule,false) end
  local anchors=CreateFrame('Frame',nil,outer)
  anchors:SetAllPoints(outer)
  pane=anchors
@@ -313,18 +322,19 @@ function manager:BuildOptions(pane)
   local y=-270-(i-1)*45
   local row=button(pane,def.name,242,36,function()
    selected=def.key;if refresh then refresh() end
-  end)
+   if manager.ApplyFrameTheme then manager:ApplyFrameTheme() end
+  end,function() return selected==def.key end)
   row:SetPoint('TOPLEFT',pane,'TOPLEFT',219,y)
   row.label:ClearAllPoints();row.label:SetPoint('LEFT',row,'LEFT',8,0)
   local show=button(pane,'OFF',66,34,function()
    local c=manager:Setting(def.key)
    if c then c.enabled=not c.enabled;manager:Refresh() end
-  end)
+  end,function() local c=manager:Setting(def.key);return c and c.enabled==true end)
   show:SetPoint('LEFT',row,'RIGHT',5,0)
   local lock=button(pane,'LOCK',80,34,function()
    local c=manager:Setting(def.key)
    if c then c.locked=not c.locked;manager:Refresh() end
-  end)
+  end,function() local c=manager:Setting(def.key);return c and c.locked==false end)
   lock:SetPoint('LEFT',show,'RIGHT',5,0)
   local reset=button(pane,'RESET',69,34,function() manager:Reset(def.key) end)
   reset:SetPoint('LEFT',lock,'RIGHT',5,0)
@@ -348,6 +358,10 @@ function manager:BuildOptions(pane)
   bar:SetValueStep(key=='scale' and .05 or 1)
   if bar.SetObeyStepOnDrag then bar:SetObeyStepOnDrag(true) end
   bar:SetThumbTexture('Interface\\Buttons\\UI-SliderBar-Button-Horizontal')
+  local track=bar:CreateTexture(nil,'BACKGROUND')
+  track:SetPoint('LEFT',bar,'LEFT');track:SetPoint('RIGHT',bar,'RIGHT')
+  track:SetHeight(4)
+  if manager.StyleSlider then manager:StyleSlider(track,true) end
   bar:SetScript('OnValueChanged',function(_,value)
    if rows._updating then return end
    local c=manager:Setting(selected)
@@ -377,9 +391,11 @@ function manager:BuildOptions(pane)
    end
   end
   rows._updating=false
+  if manager.ApplyFrameTheme then manager:ApplyFrameTheme() end
  end
  local hint=text(pane,'Show/Off mirrors events to the frame. Existing nameplate text is preserved.',11,.65,.69,.74)
  hint:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-635)
+ if self.StyleSurface then self:StyleSurface(anchors,'sidebar',-257,40) end
  local all=button(pane,'RESET ALL FRAMES',166,28,function()
   for _,def in ipairs(definitions) do manager:Reset(def.key) end
  end)
@@ -393,6 +409,10 @@ function manager:BuildOptions(pane)
  stylePane:SetAllPoints(outer);stylePane:Hide()
  local globalPane=CreateFrame('Frame',nil,outer)
  globalPane:SetAllPoints(outer);globalPane:Hide()
+ if self.StyleSurface then
+  self:StyleSurface(stylePane,'sidebar',-258,40)
+  self:StyleSurface(globalPane,'sidebar',-258,40)
+ end
  if self.BuildStyleOptions then self:BuildStyleOptions(stylePane) end
  if self.BuildGlobalOptions then self:BuildGlobalOptions(globalPane) end
  local tabs={anchors=anchors,style=stylePane,global=globalPane}
@@ -404,9 +424,10 @@ function manager:BuildOptions(pane)
    for key,panel in pairs(tabs) do
     if key==mode then panel:Show() else panel:Hide() end
    end
+   if self.ApplyFrameTheme then self:ApplyFrameTheme() end
    if self._refreshStyleOptions then self._refreshStyleOptions() end
    if self._refreshGlobalOptions then self._refreshGlobalOptions() end
-  end)
+  end,function() return mode==item[1] end)
   b:SetPoint('TOPLEFT',outer,'TOPLEFT',219+(i-1)*155,-221)
   if b.SetFrameLevel and outer.GetFrameLevel then b:SetFrameLevel(outer:GetFrameLevel()+32) end
  end
