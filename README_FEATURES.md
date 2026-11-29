@@ -126,7 +126,7 @@ select an animation. Damage Deal stays anchored on the target's nameplate.
 
 Choose **PROFILE** in the left sidebar (immediately below Animation).
 Use **SAVE CURRENT** to save the current addon and frame settings under a
-name. Choose a saved profile with Previous / Next, then **LOAD + RELOAD**
+name. Choose a saved profile from the scrollable **SELECTED PROFILE** dropdown, then **LOAD + RELOAD**
 for it to become active. Loading is refused in combat. **DELETE PROFILE**
 requires a second click for confirmation.
 
@@ -163,3 +163,28 @@ The PROFILE UI also respects the global interface font.
 
 These changes are local commits only. Lua syntax and mocked PROFILE UI
 tests pass; gameplay and visual alignment should be checked in WoW Forever.
+
+## PROFILE current name + Overkill animation preset (local, no push)
+
+- **PROFILE > SAVE & SHARE > PROFILE NAME** shows the active saved/loaded
+  profile on opening. **CURRENT PROFILE** displays the last explicitly
+  loaded or saved profile (otherwise **Default**). Saving/loading updates this
+  identity in local SavedVariables, while importing a share code does not
+  silently activate it. Deleting the active profile reverts to **Default**.
+- **SELECTED PROFILE** is now a dropdown with a visible arrow, six choices
+  at once, and mouse-wheel scrolling for up to 30 named profiles. Previous
+  and Next buttons were removed; choosing an entry fills PROFILE NAME but
+  does not load it until **LOAD + RELOAD** is clicked.
+- **Settings > General > Overkill** now has **ANIMATION PRESET** with Arc,
+  Popup, Float, Bounce and POW. Final-hit text on the target nameplate uses
+  the same per-style duration, fade, offsets, vertical/horizontal trajectory
+  and (where applicable) critical scaling as Animation. This selector is
+  independent of the global and five FRAME animation choices.
+- The old **Overkill duration** and **Overkill shake intensity** controls are
+  removed. Their legacy SavedVariables entries remain readable for backward
+  compatibility but do not affect the new Overkill animation.
+- The Overkill preset is included in `SFC1:` copy/paste profiles and is
+  strictly validated; no executable import code is run.
+
+Tests validate profile identity, dropdown selection, animation math,
+export/import and Lua syntax. Live WoW Forever testing is still required.

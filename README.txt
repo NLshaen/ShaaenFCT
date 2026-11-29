@@ -1,3 +1,14 @@
+ShaaenFCT v0.7.48 | PROFILE / Overkill changes (local, no push)
+=================================================================
+- PROFILE NAME now shows the current profile (last saved or loaded); CURRENT
+  PROFILE displays its identity. Imports do not automatically activate it.
+- SELECTED PROFILE now offers a scrollable dropdown instead of Previous/Next.
+- Settings > General > Overkill: select Arc, Popup, Float, Bounce or POW.
+  The legacy duration/shake sliders are gone, and the preset uses the
+  corresponding Animation style parameters for nameplate final-hit text.
+- Saved, exported and imported profiles include the selected Overkill preset.
+- New changes are local only; no GitHub push, tag or release.
+
 shaaenFCT 0.7.47 | WoW Forever (Interface 16001)
 ===================================
 
