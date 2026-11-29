@@ -15,9 +15,15 @@ local function active(id)
   and (db.damageSource=='coverage' or db.damageSource=='all')
   and manager and manager:IsEnabled(id) and manager or nil
 end
-local function readable(value)
+-- WoW Forever marks some COMBAT_TEXT_UPDATE fields as secret even when
+-- the event itself is delivered. No comparisons or conversions are legal then.
+local function canInspect(value)
  if type(issecretvalue)=='function' and issecretvalue(value) then return false end
- return type(value)=='string' and value~=''
+ if type(canaccessvalue)=='function' and not canaccessvalue(value) then return false end
+ return true
+end
+local function readable(value)
+ return canInspect(value) and type(value)=='string' and value~=''
 end
 local function emit(id,value)
  local manager=active(id)
@@ -33,7 +39,7 @@ local function sendProc(spell)
  if emit('ability',spell) then lastProc[spell]=now end
 end
 local function spellName(spellID)
- if type(issecretvalue)=='function' and issecretvalue(spellID) then return nil end
+ if not canInspect(spellID) then return nil end
  if type(spellID)=='string' and spellID~='' then return spellID end
  if type(spellID)~='number' then return nil end
  if C_Spell and type(C_Spell.GetSpellName)=='function' then
@@ -49,7 +55,7 @@ end
 local function money()
  if type(GetMoney)~='function' then return nil end
  local ok,value=pcall(GetMoney)
- if ok and type(value)=='number' and value>=0 and value==value then return value end
+ if ok and canInspect(value) and type(value)=='number' and value>=0 and value==value then return value end
  return nil
 end
 local function formatMoney(delta)
@@ -76,12 +82,15 @@ local function onEvent(_,event,...)
   -- SPELL_ACTIVE: Execute, Overpower, Riposte, and any other class ability
   -- announced by this client's Blizzard floating-combat-text event stream.
   local kind,spell=...
-  if type(issecretvalue)=='function' and issecretvalue(kind) then return end
+  if not canInspect(kind) then return end
   if kind~='SPELL_ACTIVE' and C_CombatText
       and type(C_CombatText.GetCurrentEventInfo)=='function' then
    local ok,eventType,eventSpell=pcall(C_CombatText.GetCurrentEventInfo)
-   if ok then kind=eventType;spell=eventSpell end
+   -- GetCurrentEventInfo may return a secret string even when the event
+   -- argument 'kind' was readable. Never compare a protected return value.
+   if ok and canInspect(eventType) then kind=eventType;spell=eventSpell end
   end
+  if not canInspect(kind) then return end
   if kind=='SPELL_ACTIVE' then sendProc(spellName(spell) or spellName(select(3,...))) end
  elseif event=='SPELL_ACTIVATION_OVERLAY_SHOW' or event=='SPELL_ACTIVATION_OVERLAY_GLOW_SHOW' then
   sendProc(spellName((...)))
