@@ -161,7 +161,6 @@ function manager:BuildStyleOptions(pane)
  local normalRow=colorSelector('normalDamageColor','Normal damage color',-362)
  local criticalRow=colorSelector('criticalDamageColor','Critical damage color',-425)
  local textRow=colorSelector('textColor','Text color',-362)
- local borderRow=colorSelector('borderColor','Border color',-439)
  local function showRow(row,visible,y)
   if visible then row.label:Show() else row.label:Hide() end
   if y then row.label:ClearAllPoints();row.label:SetPoint('TOPLEFT',pane,'TOPLEFT',489,y) end
@@ -210,7 +209,6 @@ function manager:BuildStyleOptions(pane)
   showRow(normalRow,deal,-362)
   showRow(criticalRow,deal,-425)
   showRow(textRow,not deal,-362)
-  showRow(borderRow,true,deal and -488 or -439)
   -- A compact paired preview displays both damage colors simultaneously.
   demoBG:ClearAllPoints()
   demoBG:SetPoint('TOPLEFT',pane,'TOPLEFT',486,deal and -558 or -501)

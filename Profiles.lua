@@ -80,7 +80,7 @@ local function normalize(data)
    if value==nil then value=scalar(existing[key],kind,key) end
    if value~=nil then anchor.style[key]=value end
   end
-  local colors={'textColor','borderColor'}
+  local colors={'textColor'}
   if id=='damageDeal' then
    colors[#colors+1]='normalDamageColor'
    colors[#colors+1]='criticalDamageColor'
@@ -170,7 +170,7 @@ local function flatten(snap)
  for id,anchor in pairs(snap.frameAnchors or {}) do
   for key in pairs(frameFields) do if anchor[key]~=nil then fields['frameAnchors.'..id..'.'..key]=anchor[key] end end
   for key in pairs(styleFields) do if anchor.style[key]~=nil then fields['frameAnchors.'..id..'.style.'..key]=anchor.style[key] end end
-  local colors={'textColor','borderColor'}
+  local colors={'textColor'}
   if id=='damageDeal' then
    colors[#colors+1]='normalDamageColor'
    colors[#colors+1]='criticalDamageColor'
@@ -189,6 +189,7 @@ local function fieldValid(key,value)
  if sub=='style' then
   local styleKey,index=tail:match('^([%w]+)%.?(.*)$')
   if styleFields[styleKey] then return index=='' and scalar(value,styleFields[styleKey],styleKey)~=nil end
+  -- Older exported profiles may contain borderColor: accept but discard it.
   if (styleKey=='textColor' or styleKey=='borderColor' or
     (id=='damageDeal' and (styleKey=='normalDamageColor' or styleKey=='criticalDamageColor')))
     and index:match('^[123]$') then

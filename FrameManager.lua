@@ -26,7 +26,7 @@ local function defaultStyle(item)
  return {
   opacity=1,
   width=205, height=44, backgroundEnabled=false, borderEnabled=true,
-  textColor=copyColor(item.color), borderColor=copyColor(item.color),
+  textColor=copyColor(item.color),
   -- The nameplate Damage Deal channel has separate normal/critical colors.
   -- Other channels use the single textColor option.
   normalDamageColor=item.key=='damageDeal' and copyColor(item.color) or nil,
@@ -159,7 +159,10 @@ function manager:Configure(db)
   for _,k in ipairs({'backgroundEnabled','borderEnabled'}) do
    if type(style[k])~='boolean' then style[k]=template[k] end
   end
-  for _,k in ipairs({'textColor','borderColor'}) do
+  -- Border guide colors use the built-in per-channel tint, not an editable
+  -- style field; discard obsolete saved border color overrides.
+  style.borderColor=nil
+  for _,k in ipairs({'textColor'}) do
    local saved=style[k]
    if type(saved)~='table' then saved={} end
    style[k]={
@@ -295,7 +298,7 @@ function manager:Refresh()
   -- displays text alone, even when a saved preview background/border is ON.
   f._background:SetAlpha(showGuides and (st.backgroundEnabled and st.opacity*.88 or st.opacity*.24) or 0)
   for _,edge in ipairs(f._border) do
-   tint(edge,st.borderColor[1],st.borderColor[2],st.borderColor[3],1)
+   tint(edge,item.color[1],item.color[2],item.color[3],1)
    edge:SetAlpha(showGuides and st.borderEnabled and st.opacity or 0)
   end
   local labelColor=(item.key=='damageDeal' and st.normalDamageColor) or st.textColor
