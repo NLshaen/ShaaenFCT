@@ -2011,14 +2011,40 @@ local function createWindow()
   if not db.showKillingBlow then clearOverkills() end
   refreshGeneral()
  end)
- valueSlider(general,'overkillDuration','Overkill duration',-627,' s')
- valueSlider(general,'overkillShakeIntensity','Overkill shake intensity',-670,' %')
+ section(general,'OVERKILL ANIMATION PRESET',-625)
+ local overkillPresetButton=button(general,'',220,-646,499,33,function() end)
+ overkillPresetButton.caption:ClearAllPoints()
+ overkillPresetButton.caption:SetPoint('LEFT',overkillPresetButton,'LEFT',13,0)
+ overkillPresetButton.caption:SetJustifyH('LEFT')
+ local overkillPresetPopup=CreateFrame('Frame',nil,general)
+ overkillPresetPopup:SetSize(499,173)
+ overkillPresetPopup:SetPoint('BOTTOMLEFT',overkillPresetButton,'TOPLEFT',0,4)
+ if overkillPresetPopup.SetFrameLevel and overkillPresetButton.GetFrameLevel then
+  overkillPresetPopup:SetFrameLevel(overkillPresetButton:GetFrameLevel()+35)
+ end
+ colorTexture(overkillPresetPopup,.085,.100,.125,.99)
+ for index,entry in ipairs({{'arc','ARC'},{'popup','POPUP'},{'float','FLOAT'},{'bounce','BOUNCE'},{'pow','POW'}}) do
+  local key,title=entry[1],entry[2]
+  local option=button(overkillPresetPopup,title,4,-4-(index-1)*33,491,31,function()
+   db.overkillAnimationPreset=key
+   overkillPresetPopup:Hide()
+   overkillPresetButton.caption:SetText('  '..title..'   ▼')
+  end)
+  option.caption:ClearAllPoints()
+  option.caption:SetPoint('LEFT',option,'LEFT',13,0)
+ end
+ overkillPresetButton:SetScript('OnClick',function()
+  if overkillPresetPopup:IsShown() then overkillPresetPopup:Hide()
+  else overkillPresetPopup:Show() end
+ end)
+ overkillPresetPopup:Hide()
  refreshGeneral=function()
   enabled:RefreshSwitch(db.enabled)
   for key,row in pairs(choices) do row:RefreshSwitch(db.damageSource==key) end
   logToggle:RefreshSwitch(db.combatLogEnabled~=false)
   petAssistButton:RefreshSwitch(db.petAssist)
   killToggle:RefreshSwitch(db.showKillingBlow)
+  overkillPresetButton.caption:SetText('  '..string.upper(db.overkillAnimationPreset or 'arc')..'   ▼')
  end
  -- FRAME / five independent fixed positions; module handles layout and persistence.
  if _G.ShaaenFCTFrameManager then
