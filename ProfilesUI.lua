@@ -134,11 +134,7 @@ function service:BuildOptions(pane,skin,afterLoad,styleFont)
  dropdownText=pick._text
  dropdownText:ClearAllPoints();dropdownText:SetPoint('LEFT',pick,'LEFT',13,0)
  dropdownText:SetText(selected or 'Choose saved profile')
- local dropdownArrow=pick:CreateFontString(nil,'OVERLAY','GameFontNormal')
- uiFont(dropdownArrow,12)
- dropdownArrow:SetPoint('RIGHT',pick,'RIGHT',-14,0)
- dropdownArrow:SetText('▼')
- dropdownArrow:SetTextColor(.95,.78,.51)
+ -- A single theme-colored graphic chevron is attached by StyleDropdown.
  dropdownMenu=CreateFrame('Frame',nil,pane)
  dropdownMenu:SetPoint('TOPLEFT',pick,'BOTTOMLEFT',0,-2)
  dropdownMenu:SetSize(485,176)
@@ -149,7 +145,7 @@ function service:BuildOptions(pane,skin,afterLoad,styleFont)
  local menuBG=dropdownMenu:CreateTexture(nil,'BACKGROUND');menuBG:SetAllPoints()
  fill(menuBG,currentSkin().sidebar,.99)
  if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.StyleDropdown then
-  _G.ShaaenFCTFrameManager:StyleDropdown(pick,dropdownMenu,dropdownArrow)
+  _G.ShaaenFCTFrameManager:StyleDropdown(pick,dropdownMenu)
  end
  local rows={}
  local offset=0

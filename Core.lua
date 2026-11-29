@@ -2039,13 +2039,7 @@ local function createWindow()
  overkillPresetButton.caption:ClearAllPoints()
  overkillPresetButton.caption:SetPoint('LEFT',overkillPresetButton,'LEFT',13,0)
  overkillPresetButton.caption:SetJustifyH('LEFT')
- -- Match the font picker: a dedicated right-aligned caret stays visible
- -- regardless of the selected preset's label or interface font.
- local overkillPresetCaret=overkillPresetButton:CreateFontString(nil,'OVERLAY','GameFontNormal')
- overkillPresetCaret:SetPoint('RIGHT',overkillPresetButton,'RIGHT',-15,0)
- trackUI(overkillPresetCaret,17)
- overkillPresetCaret:SetText('▼')
- uiAccentTexts[#uiAccentTexts+1]=overkillPresetCaret
+ -- StyleDropdown supplies the one graphic arrow; no extra text glyph.
  local overkillPresetPopup=CreateFrame('Frame',nil,general)
  overkillPresetPopup:SetSize(499,173)
  overkillPresetPopup:SetPoint('BOTTOMLEFT',overkillPresetButton,'TOPLEFT',0,4)
@@ -2054,7 +2048,7 @@ local function createWindow()
  end
  colorTexture(overkillPresetPopup,.085,.100,.125,.99)
  if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.StyleDropdown then
-  _G.ShaaenFCTFrameManager:StyleDropdown(overkillPresetButton,overkillPresetPopup,overkillPresetCaret)
+  _G.ShaaenFCTFrameManager:StyleDropdown(overkillPresetButton,overkillPresetPopup)
  end
  local overkillPresetRows={}
  local function refreshOverkillPresetRows()
@@ -2112,12 +2106,7 @@ local function createWindow()
   selected.caption:ClearAllPoints()
   selected.caption:SetPoint('LEFT',selected,'LEFT',15,0)
   selected.caption:SetJustifyH('LEFT')
-  -- A separate right-side caret makes the font selector an obvious dropdown.
-  local caret=selected:CreateFontString(nil,'OVERLAY','GameFontNormal')
-  caret:SetPoint('RIGHT',selected,'RIGHT',-15,0)
-  caret:SetFont(baseFonts['Arial Narrow'],17,'')
-  caret:SetText('▼')
-  caret:SetTextColor(.95,.74,.47)
+  -- The shared dropdown skin draws the arrow (not a font glyph).
   local popup=CreateFrame('Frame',nil,w)
   popup:SetFrameStrata('TOOLTIP')
   -- Older/custom clients may omit GetFrameLevel on certain widgets.
@@ -2135,7 +2124,7 @@ local function createWindow()
   end
   colorTexture(popup,.105,.125,.16,.99)
   if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.StyleDropdown then
-   _G.ShaaenFCTFrameManager:StyleDropdown(selected,popup,caret)
+   _G.ShaaenFCTFrameManager:StyleDropdown(selected,popup)
   end
   local search=CreateFrame('EditBox',nil,popup)
   search:SetPoint('TOPLEFT',10,-8);search:SetSize(467,25)
@@ -2515,10 +2504,7 @@ local function createWindow()
    trigger.caption:ClearAllPoints()
    trigger.caption:SetPoint('LEFT',trigger,'LEFT',10,0)
    trigger.caption:SetJustifyH('LEFT')
-   local arrow=trigger:CreateFontString(nil,'OVERLAY','GameFontNormalSmall')
-   arrow:SetPoint('RIGHT',trigger,'RIGHT',-10,0)
-   trackUI(arrow,15)
-   arrow:SetText('▼')
+   -- No per-selector text glyph: StyleDropdown supplies the unique arrow.
    local popup=CreateFrame('Frame',nil,w)
    popup:SetFrameStrata('TOOLTIP')
    popup:SetSize(238,112)
@@ -2526,7 +2512,7 @@ local function createWindow()
    popup:SetPoint('BOTTOMRIGHT',trigger,'TOPRIGHT',0,3)
    colorTexture(popup,.105,.125,.16,.99)
    if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.StyleDropdown then
-    _G.ShaaenFCTFrameManager:StyleDropdown(trigger,popup,arrow)
+    _G.ShaaenFCTFrameManager:StyleDropdown(trigger,popup)
    end
    local optionButtons={}
    for i,key in ipairs(options) do
