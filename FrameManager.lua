@@ -532,6 +532,9 @@ function manager:BuildOptions(pane)
    if c then c.enabled=not c.enabled;manager:Refresh() end
   end,function() local c=manager:Setting(def.key);return c and c.enabled==true end)
   show:SetPoint('LEFT',row,'RIGHT',5,0)
+  if manager.StyleFrameToggle then manager:StyleFrameToggle(show,function()
+   local c=manager:Setting(def.key);return c and c.enabled==true
+  end,true) end
   local lock=button(pane,'LOCK',80,34,function()
    local c=manager:Setting(def.key)
    if c then c.locked=not c.locked;manager:Refresh() end
@@ -585,7 +588,8 @@ function manager:BuildOptions(pane)
   rows._updating=true
   for _,def in ipairs(definitions) do
    local widgets=rows[def.key];local c=manager:Setting(def.key)
-   widgets.show.label:SetText(c.enabled and 'ON' or 'OFF')
+   if widgets.show.RefreshSwitch then widgets.show:RefreshSwitch()
+   else widgets.show.label:SetText(c.enabled and 'ON' or 'OFF') end
    widgets.lock.label:SetText(c.locked and 'LOCKED' or 'MOVE')
    widgets.select.label:SetText((selected==def.key and '> ' or '  ')..def.name)
   end
@@ -605,7 +609,8 @@ function manager:BuildOptions(pane)
    end
   end
   if rows._guideToggle then
-   rows._guideToggle.label:SetText(guidesVisible and 'CHECK FRAME: ON' or 'CHECK FRAME: OFF')
+   if rows._guideToggle.RefreshSwitch then rows._guideToggle:RefreshSwitch()
+   else rows._guideToggle.label:SetText(guidesVisible and 'CHECK FRAME: ON' or 'CHECK FRAME: OFF') end
   end
   rows._updating=false
   if manager.ApplyFrameTheme then manager:ApplyFrameTheme() end
@@ -617,6 +622,10 @@ function manager:BuildOptions(pane)
   manager:SetGuideVisible(not manager:AreGuidesVisible())
  end,function() return manager:AreGuidesVisible() end)
  check:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-630)
+ if self.StyleFrameToggle then
+  check.label:SetText('CHECK FRAME')
+  self:StyleFrameToggle(check,function()return manager:AreGuidesVisible() end,false)
+ end
  rows._guideToggle=check
  local hint=text(pane,'Guides only: damage X/Y = nameplate offsets.',11,.65,.69,.74)
  if self.StyleText then self:StyleText(hint,'muted',11) end

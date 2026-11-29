@@ -60,6 +60,19 @@ local function apply(item)
    tint(edge,skin.accent,1)
    edge:SetAlpha(active(item) and 1 or .16)
   end
+ elseif typ=='toggle' then
+  -- Same sliding ON/OFF chrome as the Settings > General controls.
+  local enabled=active(item)
+  tint(item.trackBG,enabled and skin.accent or {.26,.30,.37},1)
+  tint(item.knob,{.97,.98,1},1)
+  item.knob:ClearAllPoints()
+  item.knob:SetPoint(enabled and 'RIGHT' or 'LEFT',item.track,
+   enabled and 'RIGHT' or 'LEFT',enabled and -3 or 3,0)
+  applyFont(item.state,11)
+  item.state:SetText(enabled and 'ON' or 'OFF')
+  item.state:SetTextColor(enabled and .16 or .96,enabled and .18 or .97,enabled and .22 or .99)
+  item.state:ClearAllPoints()
+  item.state:SetPoint('CENTER',item.track,'CENTER',enabled and -12 or 12,0)
  elseif typ=='dropdown' then
   -- Popup surfaces and caret use the same live Settings > Style palette.
   -- Existing popups remain functional; only their visual chrome is themed.
@@ -173,6 +186,38 @@ function manager:StyleButton(b,label,selected,fontSize)
  b:SetScript('OnLeave',function() animate(0) end)
  apply(item)
  return b
+end
+
+-- Turn any FRAME option button into the same graphic ON/OFF switch
+-- used by General. Compact switches are centered in narrow anchor rows;
+-- full-width switches keep their label on the left and the track on the right.
+function manager:StyleFrameToggle(control,selected,compact)
+ if not control then return end
+ if control._frameToggleSkin then return control end
+ local caption=control._text or control.label
+ if caption then
+  if compact then caption:Hide()
+  else
+   caption:ClearAllPoints()
+   caption:SetPoint('LEFT',control,'LEFT',10,0)
+   if caption.SetJustifyH then caption:SetJustifyH('LEFT') end
+  end
+ end
+ local track=CreateFrame('Frame',nil,control)
+ track:SetSize(68,24)
+ if compact then track:SetPoint('CENTER',control,'CENTER',0,0)
+ else track:SetPoint('RIGHT',control,'RIGHT',-9,0) end
+ local trackBG=track:CreateTexture(nil,'ARTWORK');trackBG:SetAllPoints(track)
+ local knob=track:CreateTexture(nil,'OVERLAY');knob:SetSize(19,19)
+ local state=track:CreateFontString(nil,'OVERLAY')
+ state:SetFont('Fonts\\ARIALN.TTF',11,'OUTLINE')
+ local item={kind='toggle',node=control,track=track,trackBG=trackBG,
+             knob=knob,state=state,selected=selected}
+ control._frameToggleSkin=item
+ controls[#controls+1]=item
+ function control:RefreshSwitch() apply(item) end
+ apply(item)
+ return control
 end
 
 -- Every dropdown uses one graphic chevron, never the old text glyph.
