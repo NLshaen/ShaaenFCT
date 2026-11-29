@@ -125,7 +125,7 @@ local baseFonts = {
  Skurri='Fonts\\SKURRI.TTF',
 }
 local defaults = {
- enabled=true, plateDisplayEnabled=true, discordInvite='', damageSource='coverage', combatLogEnabled=true, petAssist=true, showKillingBlow=true, overkillDuration=1.35, overkillShakeIntensity=50, font=defaultFont, critFont=defaultFont, uiFont=defaultUIFont,
+ enabled=true, plateDisplayEnabled=true, discordInvite='', damageSource='coverage', combatLogEnabled=true, petAssist=true, showKillingBlow=true, overkillDuration=1.35, overkillShakeIntensity=50, overkillAnimationPreset='arc', font=defaultFont, critFont=defaultFont, uiFont=defaultUIFont,
  uiColorStyle='ember', settingsSection='general', windowScale=100, windowOpacity=100,
  outline=true, size=27, critScale=1.5, duration=.9, startY=22,
  rise=65, arc=65, curve=40, fade=55, direction='alternate', animationStyle='arc',
@@ -719,35 +719,12 @@ local function fadeAt(hit,p)
  return math.max(0,1-(p-fadeStart)/(1-fadeStart))
 end
 
--- Only the dedicated final-hit overlay shakes: no movement of the nameplate
--- or ordinary damage numbers. One second of soft oscillation and a quadratic
--- ease-out avoid the sudden, harsh 0.42-second shake used in v0.7.18.
-local OVERKILL_SHAKE_TIME=1.0
-local overkillShakeAmplitudes={
- light={2.5,1.25},
- medium={5,2.5},
- strong={8,4}
-}
-local function overkillShakeAt(t,intensity)
- if t<=0 or t>=OVERKILL_SHAKE_TIME then return 0,0 end
- -- 0 = no shake, 50 = the old medium preset, 100 = maximum.
- local percent=type(intensity)=='number' and math.max(0,math.min(100,intensity)) or 50
- local factor=percent/50
- local amplitude={overkillShakeAmplitudes.medium[1]*factor,overkillShakeAmplitudes.medium[2]*factor}
- local progress=t/OVERKILL_SHAKE_TIME
- local strength=1-progress
- strength=strength*strength
- -- Two low-frequency continuous sine waves: small, smoothly fading motion.
- return math.sin(t*math.pi*12)*amplitude[1]*strength,
-        math.sin(t*math.pi*15)*amplitude[2]*strength
-end
-
--- The independent frame follows the living plate, then freezes at the last
--- valid top-center position if Blizzard removes/recycles the nameplate.
--- Shake offsets are identical in both anchoring modes; never use screen center.
+-- Overkill follows the selected Arc/Popup/Float/Bounce/POW animation.
+-- Only ordinary animation positions are evaluated here, never secret hit values.
+-- The detached overlay follows its original nameplate, or its cached location.
 local function placeOverkill(fx,rise)
- local x=fx.shakeX or 0
- local y=(fx.baseY or 8)+(rise or 0)+(fx.shakeY or 0)
+ local x=fx.travelX or 0
+ local y=(fx.baseY or 8)+(rise or 0)
  fx.frame:ClearAllPoints()
  if fx.frozen then
   if not fx.position then return false end
@@ -869,15 +846,19 @@ local function spawnFinalNumberAt(info,plate,forcedPosition,forceFrozen)
   return false
  end
  local frame=makeOverkillFrame()
+ local fm=_G.ShaaenFCTFrameManager
+ local motion=fm and fm.BuildPresetMotion and fm:BuildPresetMotion(db.overkillAnimationPreset,true)
  local fx={frame=frame,plate=plate,position=position,frozen=frozen,
-  baseY=8,rise=0,t=0,duration=db.overkillDuration}
+  baseY=8,rise=0,travelX=0,t=0,duration=motion and motion.duration or (db.duration or .9),
+  motion=motion,lastScale=1}
  local ok=pcall(function()
   frame:SetParent(fxLayer)
   frame:SetAlpha(1)
   setFont(frame.number,db.size*db.critScale,db.critFont)
   frame.number:SetTextColor(1,.85,.20)
   frame.number:SetText(info.amount)
-  if not placeOverkill(fx,0) then error('nameplate position unavailable') end
+  if motion and fm and fm.MotionAt then fx.travelX,fx.rise=fm:MotionAt(motion,0) end
+  if not placeOverkill(fx,fx.rise) then error('nameplate position unavailable') end
   frame:Show()
  end)
  if not ok then
@@ -1531,11 +1512,20 @@ engine:SetScript('OnUpdate',function(_,elapsed)
     releaseOverkill(fx)
     table.remove(overkills,i)
    else
-    local alpha=1
-    if p>.62 then alpha=1-(p-.62)/.38 end
+    local motion=fx.motion
+    local fadeStart=math.min(.95,math.max(0,((motion and motion.fade) or 62)/100))
+    local alpha=p<=fadeStart and 1 or math.max(0,1-(p-fadeStart)/(1-fadeStart))
     fx.frame:SetAlpha(alpha)
-    fx.rise=33*p+12*4*p*(1-p)
-    fx.shakeX,fx.shakeY=overkillShakeAt(fx.t,db.overkillShakeIntensity)
+    if motion and _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.MotionAt then
+     local x,y,scale=_G.ShaaenFCTFrameManager:MotionAt(motion,p)
+     fx.travelX,fx.rise=x,y
+     if scale and math.abs(scale-(fx.lastScale or 1))>=.035 then
+      setFont(fx.frame.number,math.max(5,db.size*db.critScale*scale),db.critFont)
+      fx.lastScale=scale
+     end
+    else
+     fx.rise=33*p+12*4*p*(1-p)
+    end
     local ok,placed=pcall(placeOverkill,fx,fx.rise)
     if not ok or not placed then
      releaseOverkill(fx)

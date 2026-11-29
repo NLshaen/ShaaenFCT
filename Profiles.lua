@@ -37,7 +37,7 @@ local function scalar(value,kind,field)
  end
  if kind=='string' and type(value)=='string' and #value<=96 then
   if field=='uiColorStyle' then return themes[value] and value or nil end
-  if field=='animationStyle' then return animations[value] and value or nil end
+  if field=='animationStyle' or field=='overkillAnimationPreset' then return animations[value] and value or nil end
   if field=='damageSource' then return sources[value] and value or nil end
   if field:find('VerticalDirection',1,true) or field=='verticalDirection' then return vertical[value] and value or nil end
   if field=='direction' or field:match('Direction$') then return directions[value] and value or nil end

@@ -20,9 +20,11 @@ local function direction(value,vertical)
  if value=='random' then return math.random(2)==1 and -1 or 1 end
  return alternating%2==0 and 1 or -1
 end
-function manager:BuildMotion(id,critical)
+-- The same animation engine powers frame channels and independent Overkill FX.
+-- Passing an explicit preset never changes the global/channel animation choice.
+function manager:BuildPresetMotion(mode,critical)
  local db=self:Database() or {}
- local mode=self:AnimationPreset(id)
+ if not valid[mode] then mode=valid[db.animationStyle] and db.animationStyle or 'arc' end
  local horizontal={arc='direction',popup='popupDirection',float='floatDirection',bounce='bounceDirection',pow='powDirection'}
  local vertical={arc='verticalDirection',popup='popupVerticalDirection',float='floatVerticalDirection',bounce='bounceVerticalDirection',pow='powVerticalDirection'}
  alternating=alternating+1
@@ -58,6 +60,9 @@ function manager:BuildMotion(id,critical)
  motion.offsetX=db[mode..(critical and 'CritX' or 'NormalX')] or 0
  motion.offsetY=db[mode..(critical and 'CritY' or 'NormalY')] or 0
  return motion
+end
+function manager:BuildMotion(id,critical)
+ return self:BuildPresetMotion(self:AnimationPreset(id),critical)
 end
 function manager:MotionAt(m,p)
  local start=m.start or 0
