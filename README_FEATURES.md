@@ -31,3 +31,19 @@ No changes were made to game combat detection or native Blizzard FCT CVars.
 
 **No push, tag or release**. Syntax and mocked UI/theme tests passed; WoW Forever
 client validation remains outstanding.
+
+## FRAME live channel routing (local changes, no push)
+
+In `/sfct` > **Settings > FRAME > ANCHORS**, enable the relevant channel and unlock it to position it. Every channel retains its own style, X/Y values, opacity and size. Saved enabled/disabled preferences from an older version are preserved. No external libraries are needed.
+
+| FRAME channel | Real event source | Where the number appears |
+| --- | --- | --- |
+| **Damage Deal** | Existing **Coverage** nameplate attribution, including pets where verifiable | **Target's actual nameplate**; no second screen-center copy. In ANCHORS, X/Y are offsets relative to nameplates. |
+| **Healing Received** | `UNIT_COMBAT` healing on the player | Healing Received movable anchor; unchanged fallback to the existing player frame when disabled. |
+| **Damage Received** | `UNIT_COMBAT` WOUND / DAMAGE on player | Damage Received movable anchor. Unlike the outgoing channel, values are not attributed to nameplate targets. |
+| **Ability** | `COMBAT_TEXT_UPDATE` `SPELL_ACTIVE` plus compatible spell activation overlays | Ability movable anchor, with no class-specific spell blacklist. The addon does not confuse DODGE/PARRY with ability procs. |
+| **Extra** | `PLAYER_XP_UPDATE`, `CHAT_MSG_COMBAT_FACTION_CHANGE`, `PLAYER_MONEY` (localized fallback `CHAT_MSG_MONEY`) | Extra movable anchor. Positive XP is calculated from the XP bar, reputation uses the client's localized message, and money shows gold/silver/copper net change. |
+
+The game client must actually emit an activation event for a proc; not every talent or proc on every WoW Forever build does so. Blizzard's combat data/secret-value restrictions still apply. The addon does not parse protected damage values, fabricate attribution, query unsupported APIs, or show a proc merely because a spell became usable. Money notifications show both gains (+) and spending (-) and avoid duplicate chat/total-money displays.
+
+This ZIP is a local v0.7.48 derivative with **no new GitHub tag, release or push**. Syntax checks and mock events passed; live WoW Forever checks remain necessary.
