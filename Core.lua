@@ -2009,7 +2009,7 @@ local function createWindow()
  sourceChoice('player',-317)
  sourceChoice('all',-353)
  section(general,'COMBAT LOG',-399)
- local logToggle=toggleRow(general,'Add Combat Log',-420,function()
+ local logToggle=toggleRow(general,'Add Combat Log Filter \"ShaaenFCT\"',-420,function()
   db.combatLogEnabled=not db.combatLogEnabled
   clearQueues()
   if db.combatLogEnabled then enableFilteredLog() end
