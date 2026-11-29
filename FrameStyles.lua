@@ -92,54 +92,13 @@ function manager:BuildStyleOptions(pane)
   end)
   controls[key]=bar;values[key]={text=readout,format=show,convert=transform}
  end
- numeric('fontSize','Font size',-416,10,70,1,function(v)return tostring(v)..'px' end)
- numeric('opacity','Opacity',-488,30,100,5,function(v)return tostring(math.floor(v*100+.5))..'%' end,function(v)return v/100 end)
- numeric('width','Width',-524,100,460,5,function(v)return tostring(v)..'px' end)
- numeric('height','Height',-560,28,180,2,function(v)return tostring(v)..'px' end)
-
- local fontCaption=caption(pane,'Font',12);fontCaption:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-375)
- local fontButton=button(pane,'Arial Narrow  v',164,31,function() end)
- fontButton:SetPoint('TOPLEFT',pane,'TOPLEFT',326,-373)
- local fontMenu=CreateFrame('Frame',nil,UIParent)
- fontMenu:SetSize(202,248);fontMenu:SetFrameStrata('FULLSCREEN_DIALOG')
- fontMenu:EnableMouse(true)
- local menuBG=fontMenu:CreateTexture(nil,'BACKGROUND');menuBG:SetAllPoints()
- tint(menuBG,{.08,.10,.14},.99)
- if manager.StyleFill then manager:StyleFill(menuBG,'window',.99) end
- fontMenu:Hide()
- local fontNames,page={},1
- local entries={}
- local function populate()
-  for i,b in ipairs(entries) do
-   local name=fontNames[(page-1)*7+i]
-   if name then b._text:SetText(name);b:Show();b._name=name else b:Hide();b._name=nil end
-  end
- end
- for i=1,7 do
-  local b=button(fontMenu,'',194,26,function(self)
-   if not self._name then return end
-   save('font',self._name)
-   fontMenu:Hide()
-  end)
-  b:SetPoint('TOPLEFT',fontMenu,'TOPLEFT',4,-4-(i-1)*28)
-  entries[i]=b
- end
- local prev=button(fontMenu,'PREV',87,27,function() page=math.max(1,page-1);populate() end)
- prev:SetPoint('BOTTOMLEFT',fontMenu,'BOTTOMLEFT',5,5)
- local nextPage=button(fontMenu,'NEXT',87,27,function()
-  if page*7<#fontNames then page=page+1;populate() end
- end)
- nextPage:SetPoint('BOTTOMRIGHT',fontMenu,'BOTTOMRIGHT',-5,5)
- fontButton:SetScript('OnClick',function()
-  if fontMenu:IsShown() then fontMenu:Hide();return end
-  fontNames=manager:AvailableFonts()
-  page=1
-  local chosen=current() and current().font
-  for i,name in ipairs(fontNames) do if name==chosen then page=math.floor((i-1)/7)+1;break end end
-  populate();fontMenu:ClearAllPoints();fontMenu:SetPoint('TOPLEFT',fontButton,'BOTTOMLEFT',0,-4)
-  fontMenu:Show()
- end)
- pane:SetScript('OnHide',function() fontMenu:Hide() end)
+ local sharedTitle=caption(pane,'TYPOGRAPHY  /  SETTINGS > FONTS',12,{1,.70,.40})
+ sharedTitle:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-380)
+ local sharedHint=caption(pane,'Normal + critical fonts, size and outline are shared.',11)
+ sharedHint:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-402)
+ numeric('opacity','Opacity',-443,30,100,5,function(v)return tostring(math.floor(v*100+.5))..'%' end,function(v)return v/100 end)
+ numeric('width','Width',-485,100,460,5,function(v)return tostring(v)..'px' end)
+ numeric('height','Height',-525,28,180,2,function(v)return tostring(v)..'px' end)
 
  local function toggle(key,title,y)
   local name=caption(pane,title,12);name:SetPoint('TOPLEFT',pane,'TOPLEFT',220,y)
@@ -149,9 +108,8 @@ function manager:BuildStyleOptions(pane)
   control:SetPoint('TOPLEFT',pane,'TOPLEFT',389,y+8)
   controls[key]=control
  end
- toggle('outline','Outline',-451)
- toggle('backgroundEnabled','Preview background',-597)
- toggle('borderEnabled','Preview border',-634)
+ toggle('backgroundEnabled','Preview background',-574)
+ toggle('borderEnabled','Preview border',-614)
 
  local colorButtons={textColor={},borderColor={}}
  local function colorSelector(key,title,y)
@@ -198,7 +156,6 @@ function manager:BuildStyleOptions(pane)
   for _,def in ipairs(manager:Definitions()) do
    if def.key==manager:SelectedId() then which:SetText('STYLE / '..def.name) end
   end
-  fontButton._text:SetText(s.font..'  v')
   for key,bar in pairs(controls) do
    if bar.SetValue then
     bar:SetValue(key=='opacity' and math.floor(s.opacity*100+.5) or s[key])
@@ -210,8 +167,8 @@ function manager:BuildStyleOptions(pane)
     b._mark:SetAlpha(colorEquals(s[key],palette[i].color) and 1 or 0)
    end
   end
-  local ok=pcall(demoText.SetFont,demoText,manager:FontFor(s.font),math.min(45,s.fontSize*1.2),s.outline and 'OUTLINE' or '')
-  if not ok then demoText:SetFont('Fonts\\ARIALN.TTF',s.fontSize,'OUTLINE') end
+  -- The live preview is sourced from the shared Settings > Fonts configuration.
+  manager:ApplyCombatFont(demoText,true)
   demoText:SetTextColor(s.textColor[1],s.textColor[2],s.textColor[3])
   demoText:SetAlpha(s.opacity)
   demoShade:SetAlpha(s.backgroundEnabled and .96 or .42)

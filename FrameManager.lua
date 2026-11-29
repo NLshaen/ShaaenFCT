@@ -24,7 +24,7 @@ local function copyColor(c)
 end
 local function defaultStyle(item)
  return {
-  font='Arial Narrow', fontSize=22, outline=true, opacity=1,
+  opacity=1,
   width=205, height=44, backgroundEnabled=false, borderEnabled=true,
   textColor=copyColor(item.color), borderColor=copyColor(item.color),
  }
@@ -61,6 +61,29 @@ function manager:AvailableFonts()
  if not found then names[#names+1]='Arial Narrow' end
  table.sort(names)
  return names
+end
+
+-- Shared Settings > Fonts values apply to every FRAME text channel.
+-- Critical text uses the same critical font and critical scale as Core.lua.
+-- This code only processes configuration values, never protected combat amounts.
+function manager:CombatTypography(critical,motionScale)
+ local cfg=config or {}
+ local selected=critical and cfg.critFont or cfg.font
+ if type(selected)~='string' or selected=='' then selected='Arial Narrow' end
+ local base=type(cfg.size)=='number' and cfg.size or 27
+ local critScale=type(cfg.critScale)=='number' and cfg.critScale or 1.5
+ local multiplier=type(motionScale)=='number' and motionScale or 1
+ local scale=critical and critScale or 1
+ local size=math.max(5,math.floor(base*scale*multiplier+.5))
+ return self:FontFor(selected),size,cfg.outline~=false and 'OUTLINE' or ''
+end
+function manager:ApplyCombatFont(fs,critical,motionScale)
+ local path,size,outline=self:CombatTypography(critical,motionScale)
+ local ok,result=pcall(fs.SetFont,fs,path,size,outline)
+ if not ok or result==false then
+  pcall(fs.SetFont,fs,'Fonts\\ARIALN.TTF',size,outline)
+ end
+ return size
 end
 
 local function limit(n, low, high, fallback)
@@ -113,12 +136,13 @@ function manager:Configure(db)
   if type(old.locked)~='boolean' then old.locked=true end
   local template=defaultStyle(item)
   local style=type(old.style)=='table' and old.style or {}
-  style.font=type(style.font)=='string' and style.font~='' and style.font or template.font
-  style.fontSize=limit(style.fontSize,10,70,template.fontSize)
+  -- Typography belongs exclusively to Settings > Fonts. Discard obsolete
+  -- per-frame saved values so they cannot silently override global changes.
+  style.font=nil;style.fontSize=nil;style.outline=nil
   style.opacity=limit(style.opacity,.30,1,template.opacity)
   style.width=limit(style.width,100,460,template.width)
   style.height=limit(style.height,28,180,template.height)
-  for _,k in ipairs({'outline','backgroundEnabled','borderEnabled'}) do
+  for _,k in ipairs({'backgroundEnabled','borderEnabled'}) do
    if type(style[k])~='boolean' then style[k]=template[k] end
   end
   for _,k in ipairs({'textColor','borderColor'}) do
@@ -153,11 +177,7 @@ function manager:StyleCombatText(fs,id,critical,motionScale)
  local c=self:Setting(id)
  if not c or not c.enabled or not fs then return false end
  local style=c.style
- local size=math.max(5,math.floor(style.fontSize*(critical and 1.28 or 1)*(motionScale or 1)+.5))
- local ok,result=pcall(fs.SetFont,fs,self:FontFor(style.font),size,style.outline and 'OUTLINE' or '')
- if not ok or result==false then
-  pcall(fs.SetFont,fs,'Fonts\\ARIALN.TTF',size,'OUTLINE')
- end
+ self:ApplyCombatFont(fs,critical,motionScale)
  fs:SetTextColor(style.textColor[1],style.textColor[2],style.textColor[3])
  return style.opacity
 end
@@ -246,8 +266,9 @@ function manager:Refresh()
    edge:SetAlpha(editing and st.borderEnabled and st.opacity or 0)
   end
   f._label:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
-  local good=pcall(f._label.SetFont,f._label,self:FontFor(st.font),math.min(st.fontSize,18),st.outline and 'OUTLINE' or '')
-  if not good then f._label:SetFont('Fonts\\ARIALN.TTF',12,'OUTLINE') end
+  local path,_,outline=self:CombatTypography(false)
+  local good=pcall(f._label.SetFont,f._label,path,12,outline)
+  if not good then f._label:SetFont('Fonts\\ARIALN.TTF',12,outline) end
   f._label:SetAlpha(editing and st.opacity or 0)
   local now=type(GetTime)=='function' and GetTime() or 0
   local active=(externalUntil[item.key] or 0)>now
@@ -255,12 +276,10 @@ function manager:Refresh()
    if a.parent==f then
     active=true
     local fs=a.fs
-    local ok=pcall(fs.SetFont,fs,self:FontFor(st.font),math.floor(st.fontSize*(a.critical and 1.28 or 1)+.5),st.outline and 'OUTLINE' or '')
-    if not ok then fs:SetFont('Fonts\\ARIALN.TTF',st.fontSize,'OUTLINE') end
+    self:ApplyCombatFont(fs,a.critical)
     fs:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
     if a.sign then
-     local okSign=pcall(a.sign.SetFont,a.sign,self:FontFor(st.font),math.floor(st.fontSize*(a.critical and 1.28 or 1)+.5),st.outline and 'OUTLINE' or '')
-     if not okSign then a.sign:SetFont('Fonts\\ARIALN.TTF',st.fontSize,'OUTLINE') end
+     self:ApplyCombatFont(a.sign,a.critical)
      a.sign:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
     end
    end
@@ -320,8 +339,7 @@ function manager:ShowText(id,value,critical,preview)
  for _,def in ipairs(definitions) do if def.key==id then item=def;break end end
  if not item then return false end
  local style=self:Setting(id).style
- local okFont=pcall(label.SetFont,label,self:FontFor(style.font),math.floor(style.fontSize*(critical and 1.28 or 1)+.5),style.outline and 'OUTLINE' or '')
- if not okFont then label:SetFont('Fonts\\ARIALN.TTF',style.fontSize,'OUTLINE') end
+ self:ApplyCombatFont(label,critical)
  label:SetTextColor(style.textColor[1],style.textColor[2],style.textColor[3])
  -- Preserve protected combat numbers exactly as supplied by UNIT_COMBAT.
  -- In particular, do not concatenate, format or compare secret damage values.
@@ -341,9 +359,7 @@ function manager:ShowText(id,value,critical,preview)
   minus=table.remove(signPool)
   if not minus then minus=frame:CreateFontString(nil,'OVERLAY') end
   minus:SetParent(frame);minus:ClearAllPoints()
-  local fontSize=math.floor(style.fontSize*(critical and 1.28 or 1)+.5)
-  local fontOK=pcall(minus.SetFont,minus,self:FontFor(style.font),fontSize,style.outline and 'OUTLINE' or '')
-  if not fontOK then minus:SetFont('Fonts\\ARIALN.TTF',fontSize,'OUTLINE') end
+  self:ApplyCombatFont(minus,critical)
   minus:SetText('-')
   minus:SetTextColor(style.textColor[1],style.textColor[2],style.textColor[3])
   minus:SetPoint('RIGHT',label,'LEFT',-2,0)

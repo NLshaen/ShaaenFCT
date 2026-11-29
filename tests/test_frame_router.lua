@@ -44,7 +44,7 @@ UIParent=CreateFrame('Frame','UIParent')
 local base='./'
 assert(loadfile(base..'FrameManager.lua'))('shaaenFCT')
 local fm=assert(ShaaenFCTFrameManager)
-local db={enabled=true,damageSource='coverage',frameAnchors={
+local db={enabled=true,damageSource='coverage',size=22,critScale=1.5,font='Arial Narrow',critFont='Arial Narrow',outline=true,frameAnchors={
  damageDeal={enabled=true,x=-77,y=44,nameplateX=35,nameplateY=-10},
  healingReceived={enabled=true},damageReceived={enabled=true},
  ability={enabled=true},extra={enabled=true}}}
@@ -66,7 +66,7 @@ externalTicker.scripts.OnUpdate(externalTicker,1.2)
 assert(not f.shown,'healing frame never disappeared after animation')
 local fake=CreateFrame('Frame','sourceDisplay')
 fm:StyleCombatText(fake,'damageDeal',true,1.5)
-assert(fake.font[2]==math.floor(22*1.28*1.5+.5),'nameplate font styling did not apply')
+assert(fake.font[2]==math.floor(22*1.5*1.5+.5),'nameplate font styling did not apply')
 local outputs={}
 local original=fm.ShowText
 function fm:ShowText(id,value,critical,preview)

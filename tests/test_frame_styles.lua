@@ -46,11 +46,12 @@ for _,name in ipairs({'FrameManager.lua','FrameUITheme.lua','FrameStyles.lua','F
  assert(loadfile(base..name))('ShaaenFCT')
 end
 local mgr=assert(ShaaenFCTFrameManager)
-local db={frameAnchors={damageDeal={enabled=true,x=-77,y=44},extra={enabled=false}}}
+local db={font='TESTFONT',critFont='Arial Narrow',size=29,critScale=1.7,outline=false,
+ frameAnchors={damageDeal={enabled=true,x=-77,y=44,style={font='OLD_FONT',fontSize=62,outline=true}},extra={enabled=false}}}
 mgr:Configure(db)
 assert(db.frameAnchors.damageDeal.x==-77)
 assert(db.frameAnchors.damageDeal.enabled==true)
-assert(db.frameAnchors.damageDeal.style.fontSize==22)
+assert(db.frameAnchors.damageDeal.style.font==nil and db.frameAnchors.damageDeal.style.fontSize==nil and db.frameAnchors.damageDeal.style.outline==nil)
 assert(db.frameAnchors.damageDeal.style.width==205)
 assert(db.frameAnchors.extra.style.opacity==1)
 assert(mgr:ShowText('extra','123',false)==false)
@@ -96,10 +97,7 @@ mgr:SetEditMode(false)
 assert(received._background.alpha==0 and received._border[1].alpha==0)
 local deal=db.frameAnchors.damageDeal
 local style=deal.style
-style.font='TESTFONT'
-style.fontSize=30
 style.opacity=.75
-style.outline=false
 style.width=245
 style.height=72
 style.textColor={.12,.34,.56}
@@ -117,23 +115,44 @@ local fs=all[#all] -- Might be an unrelated frame; check the anchor directly ins
 local found=false
 for _,widget in ipairs(all) do
  if widget.kind=='FontString' and widget.parent==frame and widget.text==1234 then
-  found=true;assert(widget.font[2]==30);assert(widget.font[3]=='');assert(widget.rgb[1]==.12)
+  found=true;assert(widget.font[1]=='Interface\\AddOns\\custom.ttf');assert(widget.font[2]==29);assert(widget.font[3]=='');assert(widget.rgb[1]==.12)
  end
 end
 assert(found,'frame text did not use custom style')
+-- Changing Settings > Fonts must affect every frame, without FRAME-specific
+-- font fields. Critical uses critFont and critScale (not the normal font).
+local critPath,critSize,critOutline=mgr:CombatTypography(true)
+assert(critPath=='Fonts\\ARIALN.TTF' and critSize==49 and critOutline=='')
+db.font='Arial Narrow';db.size=33;db.outline=true
+mgr:Refresh()
+assert(mgr:ShowText('healingReceived','+500',false))
+local receivedFont
+for _,widget in ipairs(all) do
+ if widget.kind=='FontString' and widget.text=='+500' then receivedFont=widget end
+end
+assert(receivedFont and receivedFont.font[2]==33 and receivedFont.font[3]=='OUTLINE',
+       'shared Settings > Fonts change did not reach the healing frame')
+assert(mgr:ShowText('damageReceived',123,false))
+local sharedMinus
+for _,widget in ipairs(all) do
+ if widget.kind=='FontString' and widget.text=='-' and widget.shown then sharedMinus=widget end
+end
+assert(sharedMinus and sharedMinus.font[2]==33 and sharedMinus.font[3]=='OUTLINE',
+       'minus sign did not inherit Settings > Fonts')
+
 mgr:CopyStyleToAll('damageDeal')
-assert(db.frameAnchors.healingReceived.style.font=='TESTFONT')
+assert(db.frameAnchors.healingReceived.style.font==nil)
 assert(db.frameAnchors.healingReceived.style.width==245)
 style.textColor[1]=.01
 assert(db.frameAnchors.healingReceived.style.textColor[1]==.12,'shared color table!')
 local oldX=deal.x
 mgr:ResetStyle('damageDeal')
 assert(deal.x==oldX and deal.enabled==true)
-assert(deal.style.fontSize==22)
+assert(deal.style.fontSize==nil)
 mgr:LockAll(false)
 for _,def in ipairs(mgr:Definitions()) do assert(not db.frameAnchors[def.key].locked) end
 mgr:ResetAllStyles()
-assert(db.frameAnchors.healingReceived.style.fontSize==22)
+assert(db.frameAnchors.healingReceived.style.fontSize==nil)
 local pane=CreateFrame('Frame',nil,UIParent)
 assert(mgr:BuildOptions(pane)==nil)
 mgr:SetEditMode(true)
@@ -160,7 +179,7 @@ for _,widget in ipairs(all) do
   labels=labels+1
  end
 end
-assert(themed>=35,'FRAME controls not themed')
+assert(themed>=25,'FRAME controls not themed')
 assert(labels==1,'FRAME headings not themed')
 assert(db.frameAnchors.damageDeal.x==originalX)
 assert(db.frameAnchors.damageDeal.style.textColor[1]==originalTextColor[1])
@@ -191,10 +210,10 @@ local function click(label)
 end
 assert(click('GLOBAL'),'GLOBAL tab missing')
 assert(click('COPY SELECTED STYLE TO ALL'),'copy all missing')
-assert(db.frameAnchors.extra.style.fontSize==db.frameAnchors.ability.style.fontSize)
+assert(db.frameAnchors.extra.style.width==db.frameAnchors.ability.style.width)
 assert(click('PREVIEW ALL FRAMES'),'preview all missing')
 assert(click('RESET ALL FRAME STYLES'),'reset all missing')
-assert(db.frameAnchors.extra.style.fontSize==22)
+assert(db.frameAnchors.extra.style.fontSize==nil)
 assert(click('LOCK ALL FRAMES'))
 assert(db.frameAnchors.damageDeal.locked)
 assert(click('UNLOCK ALL FRAMES'))
