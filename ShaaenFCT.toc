@@ -10,6 +10,7 @@ PlayerDisplay.lua
 AnimationPreview.lua
 FrameManager.lua
 FrameStyles.lua
+FramePreview.lua
 CombatFilter.lua
 Core.lua
 Integration.lua
