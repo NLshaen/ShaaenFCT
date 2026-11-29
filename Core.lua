@@ -2039,6 +2039,13 @@ local function createWindow()
  overkillPresetButton.caption:ClearAllPoints()
  overkillPresetButton.caption:SetPoint('LEFT',overkillPresetButton,'LEFT',13,0)
  overkillPresetButton.caption:SetJustifyH('LEFT')
+ -- Match the font picker: a dedicated right-aligned caret stays visible
+ -- regardless of the selected preset's label or interface font.
+ local overkillPresetCaret=overkillPresetButton:CreateFontString(nil,'OVERLAY','GameFontNormal')
+ overkillPresetCaret:SetPoint('RIGHT',overkillPresetButton,'RIGHT',-15,0)
+ setFont(overkillPresetCaret,17,db.uiFont or defaultUIFont)
+ overkillPresetCaret:SetText('▼')
+ uiAccentTexts[#uiAccentTexts+1]=overkillPresetCaret
  local overkillPresetPopup=CreateFrame('Frame',nil,general)
  overkillPresetPopup:SetSize(499,173)
  overkillPresetPopup:SetPoint('BOTTOMLEFT',overkillPresetButton,'TOPLEFT',0,4)
@@ -2051,7 +2058,7 @@ local function createWindow()
   local option=button(overkillPresetPopup,title,4,-4-(index-1)*33,491,31,function()
    db.overkillAnimationPreset=key
    overkillPresetPopup:Hide()
-   overkillPresetButton.caption:SetText('  '..title..'   ▼')
+   overkillPresetButton.caption:SetText('  '..title)
   end)
   option.caption:ClearAllPoints()
   option.caption:SetPoint('LEFT',option,'LEFT',13,0)
@@ -2068,7 +2075,7 @@ local function createWindow()
   logToggle:RefreshSwitch(db.combatLogEnabled~=false)
   petAssistButton:RefreshSwitch(db.petAssist)
   killToggle:RefreshSwitch(db.showKillingBlow)
-  overkillPresetButton.caption:SetText('  '..string.upper(db.overkillAnimationPreset or 'arc')..'   ▼')
+  overkillPresetButton.caption:SetText('  '..string.upper(db.overkillAnimationPreset or 'arc'))
  end
  -- FRAME / five independent fixed positions; module handles layout and persistence.
  if _G.ShaaenFCTFrameManager then
