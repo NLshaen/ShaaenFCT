@@ -56,7 +56,9 @@ function manager:BuildGlobalOptions(pane)
  local sourceItems={}
  sourcePopup:SetFrameStrata('TOOLTIP')
  sourcePopup:SetSize(220,177)
- sourcePopup:SetPoint('BOTTOMLEFT',choose,'TOPLEFT',0,3)
+ -- Open below the selector so the menu remains inside FRAME's clipped
+ -- option viewport instead of disappearing behind the sub-tab header.
+ sourcePopup:SetPoint('TOPLEFT',choose,'BOTTOMLEFT',0,-3)
  if manager.StyleDropdown then manager:StyleDropdown(choose,sourcePopup) end
  for index,def in ipairs(manager:Definitions()) do
   local item=button(sourcePopup,def.name,6,-5-(index-1)*34,208,32,function()
