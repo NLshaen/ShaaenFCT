@@ -1760,7 +1760,30 @@ local function createWindow()
  resizeGrip:SetSize(24,24);resizeGrip:SetPoint('BOTTOMRIGHT',w,'BOTTOMRIGHT',-2,2)
  if resizeGrip.SetFrameLevel and w.GetFrameLevel then resizeGrip:SetFrameLevel(w:GetFrameLevel()+30) end
  resizeGrip:EnableMouse(true);resizeGrip:RegisterForDrag('LeftButton')
- -- The invisible 24px corner handle remains usable without ornamental dots.
+ -- A visible, theme-colored corner grip: the previous transparent hit-area
+ -- was nearly impossible to find.  Use native textures (no missing assets).
+ local gripSurface=resizeGrip:CreateTexture(nil,'BACKGROUND')
+ gripSurface:SetAllPoints(resizeGrip)
+ gripSurface:SetTexture('Interface\\Buttons\\WHITE8X8')
+ gripSurface:SetVertexColor(.12,.14,.18,.86)
+ local gripLines={}
+ for i=1,3 do
+  local line=resizeGrip:CreateTexture(nil,'OVERLAY')
+  line:SetTexture('Interface\\Buttons\\WHITE8X8')
+  line:SetSize(5+i*4,2)
+  line:SetPoint('BOTTOMRIGHT',resizeGrip,'BOTTOMRIGHT',-3,3+(i-1)*5)
+  gripLines[#gripLines+1]=line
+  uiAccentTextures[#uiAccentTextures+1]=line
+ end
+ resizeGrip:SetScript('OnEnter',function()
+  for _,line in ipairs(gripLines) do line:SetAlpha(1) end
+ end)
+ resizeGrip:SetScript('OnLeave',function()
+  for _,line in ipairs(gripLines) do line:SetAlpha(.78) end
+ end)
+ for _,line in ipairs(gripLines) do line:SetAlpha(.78) end
+ w._resizeGrip=resizeGrip
+ -- Drag or double-click the visible grip; FRAME anchors remain independent.
  resizeGrip:SetScript('OnDragStart',function(self)
   if not (InCombatLockdown and InCombatLockdown()) then self:GetParent():StartSizing('BOTTOMRIGHT') end
  end)
