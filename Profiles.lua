@@ -18,13 +18,16 @@ local themes={ember=true,glacier=true,emerald=true,amethyst=true,graphite=true}
 local animations={arc=true,popup=true,float=true,bounce=true,pow=true}
 local ids={damageDeal=true,healingReceived=true,damageReceived=true,ability=true,extra=true}
 local function scalar(value,kind,field)
- if kind=='boolean' then return type(value)=='boolean' and value or (value==false and false or nil) end
+ if kind=='boolean' then
+  if type(value)=='boolean' then return value end
+  return nil
+ end
  if kind=='preset' then return presets[value] and value or nil end
  if type(kind)=='table' then
   if type(value)~='number' or value~=value or value==math.huge or value==-math.huge then return nil end
   return math.max(kind[1],math.min(kind[2],value))
  end
- if type(kind)=='number' then
+ if kind=='number' then
   if type(value)~='number' or value~=value or value==math.huge or value==-math.huge then return nil end
   local bounds=ranges and ranges[field]
   if bounds then return math.max(bounds[1],math.min(bounds[2],value)) end
@@ -54,7 +57,8 @@ local function normalize(data)
  for k,default in pairs(defaults) do
   if not excluded[k] then
    local value=scalar(data[k],type(default),k)
-   out[k]=value~=nil and value or default
+   if value==nil then value=default end
+   out[k]=value
   end
  end
  local anchors=type(data.frameAnchors)=='table' and data.frameAnchors or {}
@@ -114,6 +118,7 @@ function profile:Save(name)
  return true,'Saved profile: '..name
 end
 function profile:Load(name)
+ if InCombatLockdown and InCombatLockdown() then return false,'Cannot load a profile during combat' end
  if not db or not db.savedProfiles or not db.savedProfiles[name] then return false,'Profile not found' end
  local snapshot=normalize(db.savedProfiles[name])
  if not snapshot then return false,'Invalid saved profile' end
@@ -134,7 +139,10 @@ local function escape(value)
 end
 local function unescape(value)
  if value:find('%%[^%x]') or value:find('%%$') then return nil end
- return (value:gsub('%%(%x%x)',function(pair)return string.char(tonumber(pair,16)) end))
+ local decoded=value:gsub('%%(%x%x)',function(pair)return string.char(tonumber(pair,16)) end)
+ -- A trailing incomplete escape is invalid even when its first digit is hex.
+ if value:find('%%[%x]$') or decoded:find('%%[^%x]') then return nil end
+ return decoded
 end
 local function flatten(snap)
  local fields={}
@@ -196,7 +204,8 @@ function profile:Import(source,name)
   unique[key]=true;count=count+1
   if count>350 then return false,'Too many profile values' end
   local value
-  if kind=='b' then value=encoded=='1' and true or encoded=='0' and false or nil
+  if kind=='b' then
+   if encoded=='1' then value=true elseif encoded=='0' then value=false end
   elseif kind=='n' then value=tonumber(encoded)
   else value=unescape(encoded) end
   if value==nil or not fieldValid(key,value) then return false,'Unsupported or invalid profile key: '..key end

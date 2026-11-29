@@ -58,10 +58,12 @@ function service:BuildOptions(pane,skin,afterLoad)
   else local col=currentSkin().soft;status:SetTextColor(col[1],col[2],col[3]) end
  end
  local selected=nil
+ local deleteConfirm=nil
  local selectedLabel=label('SAVED PROFILES: NONE',12,220,-338,true)
  local function names() return service:Names() end
  local function choose(delta)
   local all=names()
+  deleteConfirm=nil
   if #all==0 then selected=nil;selectedLabel:SetText('SAVED PROFILES: NONE');return end
   local index=1
   for i,n in ipairs(all) do if n==selected then index=i;break end end
@@ -103,11 +105,17 @@ function service:BuildOptions(pane,skin,afterLoad)
  end)
  button('DELETE PROFILE',556,-280,149,function()
   if not selected then notice('Select a profile first.',true);return end
+  if deleteConfirm~=selected then
+   deleteConfirm=selected
+   notice('Click DELETE PROFILE again to remove '..selected..'.',true)
+   return
+  end
   local ok,msg=service:Delete(selected);notice(msg,not ok)
+  deleteConfirm=nil
   if ok then selected=nil;refresh() end
  end)
- button('◀ PREVIOUS',220,-361,150,function()choose(-1)end)
- button('NEXT ▶',382,-361,150,function()choose(1)end)
+ button('PREVIOUS',220,-361,150,function()choose(-1)end)
+ button('NEXT',382,-361,150,function()choose(1)end)
  label('SHARE CODE   /   CTRL+C TO COPY  ·  CTRL+V TO PASTE',12,220,-438,true)
  local scroll=CreateFrame('ScrollFrame',nil,pane,'UIPanelScrollFrameTemplate')
  scroll:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-457);scroll:SetSize(472,162)
@@ -135,6 +143,7 @@ function service:BuildOptions(pane,skin,afterLoad)
   else notice(err,true) end
  end)
  button('EXPORT SELECTED',385,-642,155,function()
+  if not selected then notice('Select a saved profile first.',true);return end
   local str,err=service:Export(selected)
   if str then input:SetText(str);input:SetFocus();input:HighlightText();notice('Saved profile exported: press Ctrl+C to copy.')
   else notice(err,true) end

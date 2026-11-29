@@ -505,3 +505,11 @@ LUA UPVALUES FIX (0.7.45)
   functions; their behavior and the combat routing are unchanged.
 - Retains the v0.7.44 minimap-center/open recovery, violet XP notifications,
   green heals and Coverage damage frames.
+
+v0.7.48 LOCAL (unpublished): Per-frame animation presets + Profiles.
+- Settings > FRAME > STYLE: independent GLOBAL / ARC / POPUP / FLOAT / BOUNCE / POW
+  for Damage Deal, Healing Received, Damage Received, Ability and Extra frames.
+- Left menu > PROFILES: save configurations, choose and load a saved profile,
+  export a safe SFC1: text code using Ctrl+C and import by Ctrl+V.
+- Import saves without applying; LOAD + RELOAD applies settings outside combat.
+- Export omits private Discord invite and runtime data. No code is executed.

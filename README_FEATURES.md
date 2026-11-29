@@ -96,3 +96,35 @@ bottom Close button remain synchronized.
 
 Syntax and mocked regression tests passed. The appearance and event timing
 still require validation inside WoW Forever. No GitHub push/tag/release.
+
+## FRAME: independent animation presets
+
+The **Settings > FRAME > STYLE** page has an **ANIMATION PRESET** menu for
+all five channels: Damage Deal (Coverage/nameplates), Healing Received,
+Damage Received, Ability and Extra. Choose **GLOBAL** (default) to inherit
+**Animation** settings, or Arc / Popup / Float / Bounce / POW separately.
+Per-frame font overrides remain removed: text uses **Settings > Fonts**.
+Frames stay invisible during combat; guides only appear in FRAME edit mode.
+Protected WoW Forever combat amounts are never converted or inspected to
+select an animation. Damage Deal stays anchored on the target's nameplate.
+
+## PROFILES: save, load, copy/paste
+
+Choose **PROFILES** in the left sidebar (immediately below Animation).
+Use **SAVE CURRENT** to save the current addon and frame settings under a
+name. Choose a saved profile with Previous / Next, then **LOAD + RELOAD**
+for it to become active. Loading is refused in combat. **DELETE PROFILE**
+requires a second click for confirmation.
+
+For sharing, use **EXPORT ACTIVE** (or **EXPORT SELECTED**), focus the text
+box and press **Ctrl+C**. Send the complete `SFC1:`-prefixed text to another
+player. They paste into the text box (**Ctrl+V**), choose a profile name and
+click **IMPORT TEXT**. This saves but does not automatically activate the
+imported profile. Choose **LOAD + RELOAD** to activate it.
+
+Import accepts only a bounded, versioned, strict list of known setting keys
+and values; it does **not** run Lua code. Profile exports omit Discord invite,
+window's current menu selection, protected combat values and other runtime
+state. Named profiles are stored in the addon SavedVariables, max 30 profiles.
+A full client `/reload` is required when activating a profile to recreate all
+UI sliders, font selectors and native FCT settings consistently.
