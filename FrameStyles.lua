@@ -180,7 +180,7 @@ function manager:BuildStyleOptions(pane)
  local demoShade=demoBG:CreateTexture(nil,'BACKGROUND');demoShade:SetAllPoints()
  tint(demoShade,{.07,.09,.13},.96)
  if manager.StyleFill then manager:StyleFill(demoShade,'window',.96) end
- local demoText=caption(demoBG,'12,840',28,{1,.65,.32})
+ local demoText=caption(demoBG,'12,840',28,{1,.65,.32},'keep')
  demoText:SetPoint('CENTER')
  local previewCurrent=button(pane,'PREVIEW CURRENT',139,33,function()
   if manager.PreviewOne then manager:PreviewOne(manager:SelectedId()) end

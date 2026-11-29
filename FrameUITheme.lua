@@ -44,8 +44,8 @@ end
 local function apply(item)
  local typ,node=item.kind,item.node
  if typ=='text' then
-  applyFont(node,item.size)
   if item.role~='keep' then
+   applyFont(node,item.size)
    local c=colorFor(item.role);node:SetTextColor(c[1],c[2],c[3])
   end
  elseif typ=='surface' then

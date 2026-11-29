@@ -73,7 +73,6 @@ local function text(parent,contents,size,r,g,b)
  fs:SetFont('Fonts\\ARIALN.TTF',size or 12,'OUTLINE')
  fs:SetText(contents)
  fs:SetTextColor(r or .95,g or .96,b or .98)
- if manager.StyleText then manager:StyleText(fs,'normal',size or 12) end
  return fs
 end
 local function button(parent,label,width,height,fn,selected)
@@ -341,14 +340,18 @@ function manager:BuildOptions(pane)
   rows[def.key]={select=row,show=show,lock=lock,reset=reset}
  end
  local selectedText=text(pane,'SELECTED: DAMAGE DEAL FRAME',13,1,.72,.42)
+ if self.StyleText then self:StyleText(selectedText,'accent',13) end
  selectedText:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-505)
  local labels={}
  local controls={}
  local numbers={}
  for i,entry in ipairs({{'x','Horizontal X',-533,-750,750},{'y','Vertical Y',-566,-550,550},{'scale','Scale',-599,.5,2}}) do
   local key,heading,y,min,max=entry[1],entry[2],entry[3],entry[4],entry[5]
-  labels[key]=text(pane,heading,12);labels[key]:SetPoint('TOPLEFT',pane,'TOPLEFT',220,y)
+  labels[key]=text(pane,heading,12)
+  if self.StyleText then self:StyleText(labels[key],'normal',12) end
+  labels[key]:SetPoint('TOPLEFT',pane,'TOPLEFT',220,y)
   numbers[key]=text(pane,'',12,1,.75,.47)
+  if self.StyleText then self:StyleText(numbers[key],'accent',12) end
   numbers[key]:SetPoint('TOPRIGHT',pane,'TOPRIGHT',-39,y)
   local bar=CreateFrame('Slider',nil,pane)
   bar:SetOrientation('HORIZONTAL');bar:SetSize(230,15)
@@ -394,6 +397,7 @@ function manager:BuildOptions(pane)
   if manager.ApplyFrameTheme then manager:ApplyFrameTheme() end
  end
  local hint=text(pane,'Show/Off mirrors events to the frame. Existing nameplate text is preserved.',11,.65,.69,.74)
+ if self.StyleText then self:StyleText(hint,'muted',11) end
  hint:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-635)
  if self.StyleSurface then self:StyleSurface(anchors,'sidebar',-257,40) end
  local all=button(pane,'RESET ALL FRAMES',166,28,function()
