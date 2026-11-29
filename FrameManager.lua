@@ -27,6 +27,10 @@ local function defaultStyle(item)
   opacity=1,
   width=205, height=44, backgroundEnabled=false, borderEnabled=true,
   textColor=copyColor(item.color), borderColor=copyColor(item.color),
+  -- The nameplate Damage Deal channel has separate normal/critical colors.
+  -- Other channels use the single textColor option.
+  normalDamageColor=item.key=='damageDeal' and copyColor(item.color) or nil,
+  criticalDamageColor=item.key=='damageDeal' and {1,.86,.12} or nil,
  }
 end
 for _,item in ipairs(definitions) do
@@ -140,6 +144,7 @@ function manager:Configure(db)
   if type(old.locked)~='boolean' then old.locked=true end
   local template=defaultStyle(item)
   local style=type(old.style)=='table' and old.style or {}
+  local priorTextColor=type(style.textColor)=='table' and copyColor(style.textColor) or nil
   -- Typography belongs exclusively to Settings > Fonts. Discard obsolete
   -- per-frame saved values so they cannot silently override global changes.
   style.font=nil;style.fontSize=nil;style.outline=nil
@@ -157,6 +162,19 @@ function manager:Configure(db)
     limit(saved[2],0,1,template[k][2]),
     limit(saved[3],0,1,template[k][3]),
    }
+  end
+  if item.key=='damageDeal' then
+   -- Migrate existing profiles without discarding their old chosen color.
+   for _,key in ipairs({'normalDamageColor','criticalDamageColor'}) do
+    local saved=type(style[key])=='table' and style[key] or priorTextColor or template[key]
+    style[key]={
+     limit(saved[1],0,1,template[key][1]),
+     limit(saved[2],0,1,template[key][2]),
+     limit(saved[3],0,1,template[key][3]),
+    }
+   end
+  else
+   style.normalDamageColor=nil;style.criticalDamageColor=nil
   end
   old.style=style
   db.frameAnchors[item.key]=old
@@ -182,7 +200,12 @@ function manager:StyleCombatText(fs,id,critical,motionScale)
  if not c or not c.enabled or not fs then return false end
  local style=c.style
  self:ApplyCombatFont(fs,critical,motionScale)
- fs:SetTextColor(style.textColor[1],style.textColor[2],style.textColor[3])
+ local color=style.textColor
+ if id=='damageDeal' then
+  color=critical and style.criticalDamageColor or style.normalDamageColor
+  if type(color)~='table' then color=style.textColor end
+ end
+ fs:SetTextColor(color[1],color[2],color[3])
  return style.opacity
 end
 function manager:Anchor(id,duration)
@@ -269,7 +292,8 @@ function manager:Refresh()
    tint(edge,st.borderColor[1],st.borderColor[2],st.borderColor[3],1)
    edge:SetAlpha(editing and st.borderEnabled and st.opacity or 0)
   end
-  f._label:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
+  local labelColor=(item.key=='damageDeal' and st.normalDamageColor) or st.textColor
+  f._label:SetTextColor(labelColor[1],labelColor[2],labelColor[3])
   local path,_,outline=self:CombatTypography(false)
   local good=pcall(f._label.SetFont,f._label,path,12,outline)
   if not good then f._label:SetFont('Fonts\\ARIALN.TTF',12,outline) end
@@ -281,7 +305,9 @@ function manager:Refresh()
     active=true
     local fs=a.fs
     self:ApplyCombatFont(fs,a.critical)
-    fs:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
+    local animatedColor=(item.key=='damageDeal'
+       and (a.critical and st.criticalDamageColor or st.normalDamageColor)) or st.textColor
+    fs:SetTextColor(animatedColor[1],animatedColor[2],animatedColor[3])
     if a.sign then
      self:ApplyCombatFont(a.sign,a.critical)
      a.sign:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
@@ -325,7 +351,17 @@ function manager:CopyStyleToAll(id)
   if dest then
    dest.style={}
    for k,v in pairs(snapshot) do
-    dest.style[k]=type(v)=='table' and copyColor(v) or v
+    if item.key=='damageDeal' or (k~='normalDamageColor' and k~='criticalDamageColor') then
+     dest.style[k]=type(v)=='table' and copyColor(v) or v
+    end
+   end
+   if item.key=='damageDeal' then
+    -- Copy from another channel: its text color becomes both damage colors.
+    if not dest.style.normalDamageColor then dest.style.normalDamageColor=copyColor(snapshot.textColor) end
+    if not dest.style.criticalDamageColor then dest.style.criticalDamageColor=copyColor(snapshot.textColor) end
+   elseif id=='damageDeal' then
+    -- For other channels the Damage Deal normal color is the shared text color.
+    dest.style.textColor=copyColor(snapshot.normalDamageColor or snapshot.textColor)
    end
   end
  end
@@ -344,7 +380,9 @@ function manager:ShowText(id,value,critical,preview)
  if not item then return false end
  local style=self:Setting(id).style
  self:ApplyCombatFont(label,critical)
- label:SetTextColor(style.textColor[1],style.textColor[2],style.textColor[3])
+ local color=(id=='damageDeal'
+    and (critical and style.criticalDamageColor or style.normalDamageColor)) or style.textColor
+ label:SetTextColor(color[1],color[2],color[3])
  -- Preserve protected combat numbers exactly as supplied by UNIT_COMBAT.
  -- In particular, do not concatenate, format or compare secret damage values.
  local ok=pcall(label.SetText,label,value)
