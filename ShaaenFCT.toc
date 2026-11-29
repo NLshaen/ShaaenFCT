@@ -13,6 +13,7 @@ FrameMotion.lua
 Profiles.lua
 ProfilesUI.lua
 FrameUITheme.lua
+FrameColorPicker.lua
 FrameStyles.lua
 FramePreview.lua
 FrameGlobal.lua
