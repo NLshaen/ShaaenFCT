@@ -1819,8 +1819,11 @@ local function createWindow()
  label(w,'SHAAEN',63,-12,23,.96,.96,.97)
  local fctTitle=label(w,'FCT',164,-12,23,1,.58,.27)
  uiAccentTexts[#uiAccentTexts+1]=fctTitle
- label(w,'FLOATING COMBAT TEXT',64,-43,10,.61,.66,.73)
- -- Versions are displayed in the sidebar footer, not in the top title bar.
+ label(w,'FLOATING COMBAT TEXT',64,-40,10,.61,.66,.73)
+ -- Keep the addon version directly under its heading, and the client build in
+ -- the sidebar footer. The metadata is still read live from the addon TOC.
+ local addonTitleVersion=label(w,'v'..addonVersion(),64,-55,10,1,.60,.29)
+ uiAccentTexts[#uiAccentTexts+1]=addonTitleVersion
  -- Window actions live in the bottom-right footer, clear of the resize grip.
  local sidebarDivider=fixedTexture(w,'TOPLEFT',191,-69,1,645,.25,.27,.33,1)
  sidebarDivider:ClearAllPoints();sidebarDivider:SetPoint('TOPLEFT',w,'TOPLEFT',191,-69)
@@ -1968,19 +1971,16 @@ local function createWindow()
  w._topSliderBar=topBar -- Sidebar footer follows the lower edge when the user resizes the window.
  local wow_name_version,wow_number_version=wowClientVersions()
  local footerRule=fixedTexture(w,'BOTTOMLEFT',16,70,158,1,.23,.27,.33,.9)
- local addonFooter=label(w,'ADDON  v'..addonVersion(),20,-657,10,1,.60,.29)
- addonFooter:ClearAllPoints();addonFooter:SetPoint('BOTTOMLEFT',w,'BOTTOMLEFT',20,51)
  local wowNameFooter=label(w,wow_name_version,20,-680,10,1,.60,.29)
  wowNameFooter:ClearAllPoints();wowNameFooter:SetPoint('BOTTOMLEFT',w,'BOTTOMLEFT',20,34)
  local wowNumberFooter=label(w,'v'..wow_number_version,20,-698,10,1,.60,.29)
  wowNumberFooter:ClearAllPoints();wowNumberFooter:SetPoint('BOTTOMLEFT',w,'BOTTOMLEFT',20,17)
- uiAccentTexts[#uiAccentTexts+1]=addonFooter
  uiAccentTexts[#uiAccentTexts+1]=wowNameFooter
  uiAccentTexts[#uiAccentTexts+1]=wowNumberFooter
  -- Dynamically refresh versions if the same options frame remains open across UI changes.
  w:SetScript('OnShow',function()
   local newName,newVersion=wowClientVersions()
-  addonFooter:SetText('ADDON  v'..addonVersion())
+  addonTitleVersion:SetText('v'..addonVersion())
   if _G.ShaaenFCTFrameManager and db.settingsSection=='frame' and mainPage=='settings' then
    _G.ShaaenFCTFrameManager:SetEditMode(true)
   end
