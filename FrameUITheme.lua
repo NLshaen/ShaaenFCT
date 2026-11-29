@@ -60,6 +60,15 @@ local function apply(item)
    tint(edge,skin.accent,1)
    edge:SetAlpha(active(item) and 1 or .16)
   end
+ elseif typ=='dropdown' then
+  -- Popup surfaces and caret use the same live Settings > Style palette.
+  -- Existing popups remain functional; only their visual chrome is themed.
+  tint(item.popupBG,skin.sidebar,.99)
+  tint(item.rule,skin.accent,1)
+  if item.caret then
+   applyFont(item.caret,16)
+   item.caret:SetTextColor(skin.soft[1],skin.soft[2],skin.soft[3])
+  end
  elseif typ=='button' then
   local chosen=active(item)
   local base=chosen and skin.sidebar or skin.button
@@ -75,12 +84,17 @@ local function apply(item)
 end
 function manager:ApplyFrameTheme()
  for _,item in ipairs(controls) do apply(item) end
+ if self.RefreshFrameColorPickerTheme then self:RefreshFrameColorPickerTheme() end
 end
 function manager:SetUISkin(palette)
  if type(palette)=='table' and palette.accent and palette.button and palette.soft then
   skin=palette
  else skin=fallback end
+ self._frameUISkin=skin
  self:ApplyFrameTheme()
+end
+function manager:GetUISkin()
+ return self._frameUISkin or skin
 end
 function manager:StyleText(fs,role,size)
  if not fs then return end
@@ -165,28 +179,37 @@ end
 -- Uniform caret and themed popup shared by every FRAME dropdown. Unlike a
 -- decorative ▼ embedded in a value string, the arrow stays aligned with the
 -- right edge when the global Settings > Fonts interface font changes.
-function manager:StyleDropdown(control,popup)
+function manager:StyleDropdown(control,popup,existingCaret)
  if not control or not popup then return end
- local label=control._text or control.label
+ -- This helper also skins the Core, Animation and PROFILE selectors; reusing
+ -- existing carets avoids multiple arrows or accidental overlap with labels.
+ local label=control._text or control.label or control.caption
  if type(label)=='function' then label=nil end
  if label then
   label:ClearAllPoints()
   label:SetPoint('LEFT',control,'LEFT',12,0)
   if label.SetJustifyH then label:SetJustifyH('LEFT') end
  end
- local arrow=control:CreateFontString(nil,'OVERLAY','GameFontNormal')
- arrow:SetPoint('RIGHT',control,'RIGHT',-12,0)
- applyFont(arrow,16)
- arrow:SetText('▼')
- self:StyleText(arrow,'accent',16)
- local shade=popup:CreateTexture(nil,'BACKGROUND')
- shade:SetAllPoints(popup)
- self:StyleFill(shade,'window',1)
- local rule=popup:CreateTexture(nil,'ARTWORK')
- rule:SetPoint('TOPLEFT',popup,'TOPLEFT',0,0)
- rule:SetPoint('BOTTOMLEFT',popup,'BOTTOMLEFT',0,0)
- rule:SetWidth(2)
- self:StyleSlider(rule,true)
+ local arrow=existingCaret or control._frameDropdownCaret
+ if not arrow then
+  arrow=control:CreateFontString(nil,'OVERLAY','GameFontNormal')
+  arrow:SetPoint('RIGHT',control,'RIGHT',-12,0)
+  applyFont(arrow,16) -- Forever requires a font before SetText.
+  arrow:SetText('▼')
+ end
+ local item=control._frameDropdownSkin
+ if not item then
+  local shade=popup:CreateTexture(nil,'BACKGROUND',nil,2)
+  shade:SetAllPoints(popup)
+  local rule=popup:CreateTexture(nil,'ARTWORK')
+  rule:SetPoint('TOPLEFT',popup,'TOPLEFT',0,0)
+  rule:SetPoint('BOTTOMLEFT',popup,'BOTTOMLEFT',0,0)
+  rule:SetWidth(2)
+  item={kind='dropdown',node=control,popup=popup,popupBG=shade,rule=rule,caret=arrow}
+  control._frameDropdownSkin=item
+  controls[#controls+1]=item
+ else item.caret=arrow end
  control._frameDropdownCaret=arrow
+ apply(item)
  return arrow
 end
