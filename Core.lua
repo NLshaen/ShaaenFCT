@@ -970,8 +970,17 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
  fs:ClearAllPoints()
  local position=not isHeal and (removed and (removed.position or platePositions[plate]) or (hiddenFinal and platePositions[plate]) or rememberPosition(plate)) or nil
  local mode=db.animationStyle or 'arc'
+ -- Damage Deal is the Coverage channel itself, never a second fixed mirror.
+ -- It follows the actual target nameplate, including its original kill logic.
+ local dm=_G.ShaaenFCTFrameManager
+ local damageChannel=(not preview and db.damageSource=='coverage' and not isHeal
+  and not isNotice and dm and dm:IsEnabled('damageDeal')) and 'damageDeal' or nil
  local offsetX=(isHeal and 0) or db[mode..(critical and 'CritX' or 'NormalX')] or 0
  local offsetY=(isHeal and 0) or db[mode..(critical and 'CritY' or 'NormalY')] or 0
+ if damageChannel then
+  local nx,ny=dm:NameplateOffsets()
+  offsetX=offsetX+nx;offsetY=offsetY+ny
+ end
  -- Initial placement must match the selected motion profile (no first-frame jump).
  local initialY=db.startY
  if db.animationStyle=='popup' then initialY=db.popupStartY
@@ -996,6 +1005,7 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
  elseif critical then fs:SetTextColor(1,.86,.12)
  elseif unverified then fs:SetTextColor(.76,.84,.93)
  else fs:SetTextColor(1,1,1) end
+ if damageChannel then dm:StyleCombatText(fs,'damageDeal',critical,1) end
  -- A secret amount is sent ONLY to the UI setter: no tostring, comparison or math.
  local ok=pcall(function() fs:SetText(amount) end)
  if not ok then fs:Hide();fs:SetParent(UIParent);pool[#pool+1]=fs;return false end
@@ -1045,7 +1055,7 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
   powEnabled=db.powEnabled,critical=critical,
   powPhaseDuration=db.powPhaseDuration,powRatio=db.powRatio,
   powInitScale=db.powInitScale,powMidScale=db.powMidScale,powEndScale=db.powEndScale,
-  baseSize=baseSize,fontName=fontName,lastScale=1,xp=isXP}
+  baseSize=baseSize,fontName=fontName,lastScale=1,xp=isXP,channel=damageChannel}
  if not isNotice and not isHeal then
   if blockKind then hit.statusLabel=createStatusLabel(fs,fontName,baseSize,'BLOCKED')
   elseif isGlancing then hit.statusLabel=createStatusLabel(fs,fontName,baseSize,'GLANCING') end
@@ -1057,7 +1067,7 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
    local fm=_G.ShaaenFCTFrameManager
    if isXP then fm:ShowText('extra',amount,false)
    elseif isHeal then fm:ShowText('healingReceived',amount,critical)
-   elseif not isNotice then fm:ShowText('damageDeal',amount,critical) end
+   end
   end
  -- A BLOCK event may report the amount BLOCKED, not damage landed. Do not
  -- promote that value to last-hit/Overkill; WOUND/DAMAGE with BLOCKED
@@ -1456,13 +1466,20 @@ engine:SetScript('OnUpdate',function(_,elapsed)
    local x,y,scale=motionAt(a,p)
    -- Popup and bounce animate text size; normal hits don't update fonts per frame.
    if scale and math.abs(scale-(a.lastScale or 1))>=.035 then
-    setFont(a.fs,math.max(5,a.baseSize*scale),a.fontName)
+    local fm=a.channel and _G.ShaaenFCTFrameManager
+    if fm and fm:IsEnabled(a.channel) then
+     fm:StyleCombatText(a.fs,a.channel,a.critical,scale)
+    else setFont(a.fs,math.max(5,a.baseSize*scale),a.fontName) end
     if a.statusLabel then setFont(a.statusLabel,math.max(9,a.baseSize*scale*.40),a.fontName) end
     if a.healPrefix then setFont(a.healPrefix,math.max(10,a.baseSize*scale*.8),a.fontName) end
     if a.healSuffix then setFont(a.healSuffix,math.max(10,a.baseSize*scale*.8),a.fontName) end
     a.lastScale=scale
    end
    local alpha=fadeAt(a,p)
+   if a.channel and _G.ShaaenFCTFrameManager then
+    local c=_G.ShaaenFCTFrameManager:Setting(a.channel)
+    if c and c.style then alpha=alpha*c.style.opacity end
+   end
    a.fs:SetAlpha(alpha)
    if a.statusLabel then a.statusLabel:SetAlpha(alpha) end
    if a.healPrefix then a.healPrefix:SetAlpha(alpha) end

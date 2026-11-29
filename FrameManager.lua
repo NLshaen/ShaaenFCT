@@ -15,6 +15,9 @@ local definitions = {
 local root, config, editing, selected = {}, nil, false, 'damageDeal'
 local refresh, rows = nil, {}
 local animations, textPool = {}, {}
+-- Core.lua also animates healing directly inside a movable channel anchor.
+-- Keep the anchor visible until Core has finished its own animation.
+local externalUntil = {}
 local defaults = {}
 local function copyColor(c)
  return {c[1],c[2],c[3]}
@@ -27,7 +30,7 @@ local function defaultStyle(item)
  }
 end
 for _,item in ipairs(definitions) do
- defaults[item.key] = {x=item.x,y=item.y,scale=1,enabled=false,locked=true}
+ defaults[item.key] = {x=item.x,y=item.y,scale=1,enabled=true,locked=true}
 end
 function manager:Definitions() return definitions end
 function manager:SelectedId() return selected end
@@ -100,6 +103,12 @@ function manager:Configure(db)
   old.x=limit(old.x,-1500,1500,def.x)
   old.y=limit(old.y,-1000,1000,def.y)
   old.scale=limit(old.scale,.5,2,1)
+  if item.key=='damageDeal' then
+   -- The damage channel moves with the target nameplate. These are relative
+   -- offsets; its editor proxy retains its independent screen coordinates.
+   old.nameplateX=limit(old.nameplateX,-250,250,0)
+   old.nameplateY=limit(old.nameplateY,-250,250,0)
+  end
   if type(old.enabled)~='boolean' then old.enabled=def.enabled end
   if type(old.locked)~='boolean' then old.locked=true end
   local template=defaultStyle(item)
@@ -133,6 +142,38 @@ function manager:IsEnabled(id)
  local c=self:Setting(id)
  return c and c.enabled==true
 end
+function manager:NameplateOffsets()
+ local c=self:Setting('damageDeal')
+ if not c or not c.enabled then return 0,0 end
+ return c.nameplateX or 0,c.nameplateY or 0
+end
+-- Only style values are read here. Combat amounts, which may be protected on
+-- WoW Forever, never participate in arithmetic or string concatenation.
+function manager:StyleCombatText(fs,id,critical,motionScale)
+ local c=self:Setting(id)
+ if not c or not c.enabled or not fs then return false end
+ local style=c.style
+ local size=math.max(5,math.floor(style.fontSize*(critical and 1.28 or 1)*(motionScale or 1)+.5))
+ local ok,result=pcall(fs.SetFont,fs,self:FontFor(style.font),size,style.outline and 'OUTLINE' or '')
+ if not ok or result==false then
+  pcall(fs.SetFont,fs,'Fonts\\ARIALN.TTF',size,'OUTLINE')
+ end
+ fs:SetTextColor(style.textColor[1],style.textColor[2],style.textColor[3])
+ return style.opacity
+end
+function manager:Anchor(id,duration)
+ if not self:IsEnabled(id) then return nil end
+ local f=root[id]
+ if not f then return nil end
+ -- Remember an externally animated FontString, even when FRAME is closed.
+ local now=type(GetTime)=='function' and GetTime() or 0
+ externalUntil[id]=math.max(externalUntil[id] or 0,now+(duration or 3))
+ f:Show()
+ return f
+end
+function manager:KeepVisible(id,duration)
+ return self:Anchor(id,duration)
+end
 local function positionFrame(f,c)
  f:ClearAllPoints();f:SetPoint('CENTER',UIParent,'CENTER',c.x,c.y)
  f:SetScale(c.scale)
@@ -140,6 +181,7 @@ end
 local function makeFrame(item)
  local f=CreateFrame('Frame','ShaaenFCTAnchor_'..item.key,UIParent)
  f:SetSize(205,44)
+ f._shaaenAnchor=true
  f:SetFrameStrata('MEDIUM')
  f:SetFrameLevel(170)
  f:SetMovable(true);f:EnableMouse(false);f:RegisterForDrag('LeftButton')
@@ -158,7 +200,7 @@ local function makeFrame(item)
  end
  local title=text(f,item.name,12,item.color[1],item.color[2],item.color[3])
  title:SetPoint('CENTER')
- f._background=shade;f._border=border;f._label=title
+ f._background=shade;f._border=border;f._label=title;f._shaaenChannel=item.key
  f:SetScript('OnDragStart',function(self)
   local c=manager:Setting(item.key)
   if c and not c.locked and not (InCombatLockdown and InCombatLockdown()) then self:StartMoving() end
@@ -198,7 +240,8 @@ function manager:Refresh()
   local good=pcall(f._label.SetFont,f._label,self:FontFor(st.font),math.min(st.fontSize,18),st.outline and 'OUTLINE' or '')
   if not good then f._label:SetFont('Fonts\\ARIALN.TTF',12,'OUTLINE') end
   f._label:SetAlpha(editing and st.opacity or 0)
-  local active=false
+  local now=type(GetTime)=='function' and GetTime() or 0
+  local active=(externalUntil[item.key] or 0)>now
   for _,a in ipairs(animations) do
    if a.parent==f then
     active=true
@@ -297,7 +340,9 @@ ticker:SetScript('OnUpdate',function(_,elapsed)
   for _,f in pairs(root) do
    local needed=false
    for _,a in ipairs(animations) do if a.parent==f then needed=true;break end end
-   if not needed then f:Hide() end
+   local id=f._shaaenChannel
+   local now=type(GetTime)=='function' and GetTime() or 0
+   if not needed and not (id and (externalUntil[id] or 0)>now) then f:Hide() end
   end
  end
 end)
@@ -370,7 +415,9 @@ function manager:BuildOptions(pane)
    local c=manager:Setting(selected)
    if not c then return end
    local rounded=key=='scale' and math.floor(value*20+.5)/20 or math.floor(value+.5)
-   c[key]=rounded
+   if selected=='damageDeal' and (key=='x' or key=='y') then
+    c[key=='x' and 'nameplateX' or 'nameplateY']=rounded
+   else c[key]=rounded end
    manager:Refresh()
   end)
   controls[key]=bar
@@ -390,13 +437,15 @@ function manager:BuildOptions(pane)
     if def.key==selected then selectedText:SetText('SELECTED: '..def.name) end
    end
    for k,slider in pairs(controls) do
-    slider:SetValue(c[k]);numbers[k]:SetText(k=='scale' and string.format('%.2fx',c[k]) or tostring(c[k]))
+    local v=(selected=='damageDeal' and (k=='x' or k=='y'))
+      and c[k=='x' and 'nameplateX' or 'nameplateY'] or c[k]
+    slider:SetValue(v);numbers[k]:SetText(k=='scale' and string.format('%.2fx',v) or tostring(v))
    end
   end
   rows._updating=false
   if manager.ApplyFrameTheme then manager:ApplyFrameTheme() end
  end
- local hint=text(pane,'Show/Off mirrors events to the frame. Existing nameplate text is preserved.',11,.65,.69,.74)
+ local hint=text(pane,'Damage Deal X/Y = relative nameplate offsets; other frames use screen positions.',11,.65,.69,.74)
  if self.StyleText then self:StyleText(hint,'muted',11) end
  hint:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-635)
  if self.StyleSurface then self:StyleSurface(anchors,'sidebar',-257,40) end
