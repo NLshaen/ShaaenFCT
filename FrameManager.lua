@@ -12,7 +12,7 @@ local definitions = {
  {key='ability', name='ABILITY FRAME', x=0, y=240, color={.94,.77,.40}},
  {key='extra', name='EXTRA FRAME', x=0, y=-240, color={.71,.53,1}},
 }
-local root, config, editing, selected = {}, nil, false, 'damageDeal'
+local root, config, editing, guidesVisible, selected = {}, nil, false, true, 'damageDeal'
 local refresh, rows = nil, {}
 local animations, textPool, signPool = {}, {}, {}
 -- Core.lua also animates healing directly inside a movable channel anchor.
@@ -38,6 +38,11 @@ for _,item in ipairs(definitions) do
 end
 function manager:Definitions() return definitions end
 function manager:SelectedId() return selected end
+function manager:AreGuidesVisible() return guidesVisible end
+function manager:SetGuideVisible(value)
+ guidesVisible=value==true
+ self:Refresh()
+end
 function manager:Select(id)
  if not defaults[id] then return end
  selected=id
@@ -283,21 +288,22 @@ function manager:Refresh()
   local st=c.style
   f:SetSize(st.width,st.height)
   positionFrame(f,c)
-  f:EnableMouse(editing and not c.locked)
+  local showGuides=editing and guidesVisible
+  f:EnableMouse(showGuides and not c.locked)
   -- The five frames are positioning anchors, NOT visible gameplay panels.
   -- Only the explicit FRAME editor reveals their guides. Normal combat always
   -- displays text alone, even when a saved preview background/border is ON.
-  f._background:SetAlpha(editing and (st.backgroundEnabled and st.opacity*.88 or st.opacity*.24) or 0)
+  f._background:SetAlpha(showGuides and (st.backgroundEnabled and st.opacity*.88 or st.opacity*.24) or 0)
   for _,edge in ipairs(f._border) do
    tint(edge,st.borderColor[1],st.borderColor[2],st.borderColor[3],1)
-   edge:SetAlpha(editing and st.borderEnabled and st.opacity or 0)
+   edge:SetAlpha(showGuides and st.borderEnabled and st.opacity or 0)
   end
   local labelColor=(item.key=='damageDeal' and st.normalDamageColor) or st.textColor
   f._label:SetTextColor(labelColor[1],labelColor[2],labelColor[3])
   local path,_,outline=self:CombatTypography(false)
   local good=pcall(f._label.SetFont,f._label,path,12,outline)
   if not good then f._label:SetFont('Fonts\\ARIALN.TTF',12,outline) end
-  f._label:SetAlpha(editing and st.opacity or 0)
+  f._label:SetAlpha(showGuides and st.opacity or 0)
   local now=type(GetTime)=='function' and GetTime() or 0
   local active=(externalUntil[item.key] or 0)>now
   for _,a in ipairs(animations) do
@@ -314,13 +320,16 @@ function manager:Refresh()
     end
    end
   end
-  if editing or active then f:Show() else f:Hide() end
+  if showGuides or active then f:Show() else f:Hide() end
  end
  if refresh then refresh() end
  if self._refreshStyleOptions then self._refreshStyleOptions() end
  if self.ApplyFrameTheme then self:ApplyFrameTheme() end
 end
 function manager:SetEditMode(show)
+ -- Reopening the ANCHORS editor starts with guides enabled so they can be
+ -- found on screen; CHECK FRAME can temporarily hide them while inspecting.
+ if show==true and not editing then guidesVisible=true end
  editing=(show==true)
  self:Refresh()
 end
@@ -555,12 +564,23 @@ function manager:BuildOptions(pane)
     slider:SetValue(v);numbers[k]:SetText(k=='scale' and string.format('%.2fx',v) or tostring(v))
    end
   end
+  if rows._guideToggle then
+   rows._guideToggle.label:SetText(guidesVisible and 'CHECK FRAME: ON' or 'CHECK FRAME: OFF')
+  end
   rows._updating=false
   if manager.ApplyFrameTheme then manager:ApplyFrameTheme() end
  end
- local hint=text(pane,'Damage Deal X/Y = relative nameplate offsets; other frames use screen positions.',11,.65,.69,.74)
+ -- CHECK FRAME is an inspection switch, placed BELOW the numeric X/Y/Scale
+ -- values, never alongside or on top of the Scale slider. It affects only
+ -- temporary editor guides, not frame size or combat text display.
+ local check=button(pane,'CHECK FRAME: ON',178,26,function()
+  manager:SetGuideVisible(not manager:AreGuidesVisible())
+ end,function() return manager:AreGuidesVisible() end)
+ check:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-630)
+ rows._guideToggle=check
+ local hint=text(pane,'Guides only: damage X/Y = nameplate offsets.',11,.65,.69,.74)
  if self.StyleText then self:StyleText(hint,'muted',11) end
- hint:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-635)
+ hint:SetPoint('TOPLEFT',pane,'TOPLEFT',411,-636)
  if self.StyleSurface then self:StyleSurface(anchors,'sidebar',-257,40) end
  local all=button(pane,'RESET ALL FRAMES',166,28,function()
   for _,def in ipairs(definitions) do manager:Reset(def.key) end
