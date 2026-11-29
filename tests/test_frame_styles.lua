@@ -1,0 +1,169 @@
+local all={}
+local Frame={}
+Frame.__index=function(t,k)
+ if k=='SetValue' and t.kind~='Slider' then return nil end
+ if Frame[k] then return Frame[k] end
+ if type(k)=='string' and k:sub(1,1)=='_' then return nil end
+ if k=='SetValue' and t.kind~='Slider' then return nil end
+ return function(self,...) return nil end
+end
+function Frame:SetSize(w,h) self.w=w;self.h=h end
+function Frame:CreateTexture() local t=setmetatable({scripts={},parent=self},Frame);t.kind='Texture';all[#all+1]=t;return t end
+function Frame:CreateFontString() local t=setmetatable({scripts={},parent=self},Frame);t.kind='FontString';all[#all+1]=t;return t end
+function Frame:Show() self.shown=true end
+function Frame:Hide() self.shown=false end
+function Frame:IsShown() return self.shown end
+function Frame:SetScript(which,fn) self.scripts=self.scripts or {};self.scripts[which]=fn end
+function Frame:SetValue(n)
+ self.value=n
+ if self.scripts and self.scripts.OnValueChanged then self.scripts.OnValueChanged(self,n) end
+end
+function Frame:SetFont(path,size,outline) self.font={path,size,outline};return true end
+function Frame:SetText(value) self.text=value end
+function Frame:SetTextColor(r,g,b) self.rgb={r,g,b} end
+function Frame:SetAlpha(n) self.alpha=n end
+function Frame:SetColorTexture(r,g,b,a) self.texture={r,g,b,a} end
+function Frame:SetVertexColor(r,g,b,a) self.texture={r,g,b,a} end
+function Frame:SetParent(f) self.parent=f end
+function Frame:GetFrameLevel()return 10 end
+function Frame:GetCenter()return 0,0 end
+function Frame:GetWidth()return self.w or 755 end
+function Frame:GetHeight()return self.h or 760 end
+function Frame:SetPoint(...) self.point={...} end
+function Frame:GetScript(which) return self.scripts and self.scripts[which] end
+function CreateFrame(kind,name,parent)
+ local f=setmetatable({kind=kind,name=name,parent=parent,shown=true,scripts={}},Frame)
+ all[#all+1]=f
+ return f
+end
+UIParent=CreateFrame('Frame','UIParent')
+shaaenFCTMedia={
+ Fetch=function(_,kind,name) return name=='TESTFONT' and 'Interface\\AddOns\\custom.ttf' or 'Fonts\\ARIALN.TTF' end,
+ List=function()return {'Arial Narrow','TESTFONT'} end,
+}
+local base='./'
+for _,name in ipairs({'FrameManager.lua','FrameUITheme.lua','FrameStyles.lua','FramePreview.lua','FrameGlobal.lua'}) do
+ assert(loadfile(base..name))('ShaaenFCT')
+end
+local mgr=assert(ShaaenFCTFrameManager)
+local db={frameAnchors={damageDeal={enabled=true,x=-77,y=44},extra={enabled=false}}}
+mgr:Configure(db)
+assert(db.frameAnchors.damageDeal.x==-77)
+assert(db.frameAnchors.damageDeal.enabled==true)
+assert(db.frameAnchors.damageDeal.style.fontSize==22)
+assert(db.frameAnchors.damageDeal.style.width==205)
+assert(db.frameAnchors.extra.style.opacity==1)
+assert(mgr:ShowText('extra','123',false)==false)
+assert(mgr:PreviewOne('extra')==true)
+assert(mgr:PreviewAll()==5)
+local deal=db.frameAnchors.damageDeal
+local style=deal.style
+style.font='TESTFONT'
+style.fontSize=30
+style.opacity=.75
+style.outline=false
+style.width=245
+style.height=72
+style.textColor={.12,.34,.56}
+style.borderColor={.45,.66,.78}
+mgr:Refresh()
+local frame
+for _,widget in ipairs(all) do
+ if widget.name=='ShaaenFCTAnchor_damageDeal' then frame=widget;break end
+end
+assert(frame and frame.w==245 and frame.h==72)
+assert(frame._label.rgb[1]==.12)
+assert(frame._border[1].texture[1]==.45)
+assert(mgr:ShowText('damageDeal',1234,false))
+local fs=all[#all] -- Might be an unrelated frame; check the anchor directly instead.
+local found=false
+for _,widget in ipairs(all) do
+ if widget.kind=='FontString' and widget.parent==frame and widget.text==1234 then
+  found=true;assert(widget.font[2]==30);assert(widget.font[3]=='');assert(widget.rgb[1]==.12)
+ end
+end
+assert(found,'frame text did not use custom style')
+mgr:CopyStyleToAll('damageDeal')
+assert(db.frameAnchors.healingReceived.style.font=='TESTFONT')
+assert(db.frameAnchors.healingReceived.style.width==245)
+style.textColor[1]=.01
+assert(db.frameAnchors.healingReceived.style.textColor[1]==.12,'shared color table!')
+local oldX=deal.x
+mgr:ResetStyle('damageDeal')
+assert(deal.x==oldX and deal.enabled==true)
+assert(deal.style.fontSize==22)
+mgr:LockAll(false)
+for _,def in ipairs(mgr:Definitions()) do assert(not db.frameAnchors[def.key].locked) end
+mgr:ResetAllStyles()
+assert(db.frameAnchors.healingReceived.style.fontSize==22)
+local pane=CreateFrame('Frame',nil,UIParent)
+assert(mgr:BuildOptions(pane)==nil)
+mgr:SetEditMode(true)
+mgr:Select('ability')
+assert(mgr:SelectedId()=='ability')
+assert(mgr._refreshStyleOptions)
+assert(mgr._refreshGlobalOptions)
+-- Settings > Style palette updates FRAME controls and the selected states,
+-- without rewriting any per-frame combat-text color or saved position.
+local originalTextColor={table.unpack(db.frameAnchors.damageDeal.style.textColor)}
+local originalX=db.frameAnchors.damageDeal.x
+shaaenFCTDB=db
+db.uiFont='TESTFONT'
+local glacier={accent={.34,.72,1},soft={.69,.87,1},window={.063,.08,.104},sidebar={.073,.101,.132},button={.116,.163,.206},hover={.20,.53,.82}}
+mgr:SetUISkin(glacier)
+local themed,labels=0,0
+for _,widget in ipairs(all) do
+ if widget.kind=='Button' and widget._frameSkinStripe then
+  themed=themed+1
+  assert(math.abs(widget._frameSkinStripe.texture[1]-glacier.accent[1])<.001 or widget._frameSkinStripe.texture[1]==.29)
+ end
+ if widget.kind=='FontString' and widget.text=='FRAME STYLES  /  CHOOSE A CHANNEL' then
+  assert(widget.font[1]=='Interface\\AddOns\\custom.ttf')
+  labels=labels+1
+ end
+end
+assert(themed>=35,'FRAME controls not themed')
+assert(labels==1,'FRAME headings not themed')
+assert(db.frameAnchors.damageDeal.x==originalX)
+assert(db.frameAnchors.damageDeal.style.textColor[1]==originalTextColor[1])
+assert(frame._label.rgb[1]==originalTextColor[1],'UI preset affected combat-number label')
+local emerald={accent={.33,.87,.62},soft={.68,1,.84},window={.057,.08,.073},sidebar={.070,.103,.092},button={.112,.160,.139},hover={.17,.64,.39}}
+mgr:SetUISkin(emerald)
+local sawSelected=false
+for _,widget in ipairs(all) do
+ if widget._frameSkinStripe and widget._frameSkinStripe.texture and
+    math.abs(widget._frameSkinStripe.texture[1]-emerald.accent[1])<.001 then
+  sawSelected=true;break
+ end
+end
+assert(sawSelected,'changing Settings Style palette did not recolor FRAME controls')
+assert(frame._label.rgb[1]==originalTextColor[1],'theme change recolored gameplay')
+local function click(label)
+ for _,widget in ipairs(all) do
+  if widget.kind=='Button' and widget.scripts and widget.scripts.OnClick then
+   for _,child in ipairs(all) do
+    if child.kind=='FontString' and child.parent==widget and child.text==label then
+     widget.scripts.OnClick(widget)
+     return true
+    end
+   end
+  end
+ end
+ return false
+end
+assert(click('GLOBAL'),'GLOBAL tab missing')
+assert(click('COPY SELECTED STYLE TO ALL'),'copy all missing')
+assert(db.frameAnchors.extra.style.fontSize==db.frameAnchors.ability.style.fontSize)
+assert(click('PREVIEW ALL FRAMES'),'preview all missing')
+assert(click('RESET ALL FRAME STYLES'),'reset all missing')
+assert(db.frameAnchors.extra.style.fontSize==22)
+assert(click('LOCK ALL FRAMES'))
+assert(db.frameAnchors.damageDeal.locked)
+assert(click('UNLOCK ALL FRAMES'))
+assert(not db.frameAnchors.damageDeal.locked)
+assert(click('STYLE'))
+assert(mgr._refreshStyleOptions)
+for _,widget in ipairs(all) do
+ if widget.scripts and widget.scripts.OnUpdate then widget.scripts.OnUpdate(widget,1.20) end
+end
+print('PASS: 5 anchors, style migration, per-frame rendering, preview, copy/reset/lock and options panels')

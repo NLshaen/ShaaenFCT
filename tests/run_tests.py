@@ -1,0 +1,42 @@
+"""Local Lua 5.4 syntax and mocked event checks; no game client required.
+
+Run: python tests/run_tests.py from any directory.
+"""
+import ctypes
+from pathlib import Path
+import os
+import sys
+
+root = Path(__file__).resolve().parents[1]
+os.chdir(root)
+lib = ctypes.CDLL('/usr/lib/x86_64-linux-gnu/liblua5.4.so.0')
+lib.luaL_newstate.restype = ctypes.c_void_p
+lib.luaL_openlibs.argtypes = [ctypes.c_void_p]
+lib.luaL_loadfilex.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p]
+lib.luaL_loadfilex.restype = ctypes.c_int
+lib.lua_pcallk.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_longlong, ctypes.c_void_p]
+lib.lua_pcallk.restype = ctypes.c_int
+lib.lua_tolstring.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_size_t)]
+lib.lua_tolstring.restype = ctypes.c_void_p
+lib.lua_close.argtypes = [ctypes.c_void_p]
+
+def check(path, run=False):
+    L = lib.luaL_newstate()
+    if run:
+        lib.luaL_openlibs(L)
+    status = lib.luaL_loadfilex(L, str(path).encode(), None)
+    if status == 0 and run:
+        status = lib.lua_pcallk(L, 0, -1, 0, 0, None)
+    if status:
+        n = ctypes.c_size_t()
+        msg = lib.lua_tolstring(L, -1, ctypes.byref(n))
+        text = ctypes.string_at(msg, n.value).decode(errors='replace')
+        raise RuntimeError(f'{path}: {text}')
+    lib.lua_close(L)
+
+for path in sorted(root.rglob('*.lua')):
+    check(path)
+print('Syntax PASS')
+for script in ['test_frame_router.lua','test_frame_styles.lua']:
+    check(root / 'tests' / script, run=True)
+print('Mocked tests PASS')
