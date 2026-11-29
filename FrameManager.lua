@@ -496,8 +496,26 @@ function manager:BuildOptions(pane)
  accentRule:SetPoint('TOPLEFT',outer,'TOPLEFT',215,-192)
  accentRule:SetSize(60,2)
  if self.StyleSlider then self:StyleSlider(accentRule,true) end
- local anchors=CreateFrame('Frame',nil,outer)
- anchors:SetAllPoints(outer)
+ -- Keep the FRAME content inside a real ScrollFrame. The 70px bottom
+ -- inset is reserved for Core.lua's persistent Reload UI / Close footer.
+ -- Header and ANCHORS / STYLE / GLOBAL tabs remain outside the scroll region.
+ local scrollTop,scrollBottom=260,70
+ local viewport=CreateFrame('ScrollFrame',nil,outer)
+ viewport:SetPoint('TOPLEFT',outer,'TOPLEFT',0,-scrollTop)
+ viewport:SetPoint('BOTTOMRIGHT',outer,'BOTTOMRIGHT',0,scrollBottom)
+ viewport:EnableMouseWheel(true)
+ if viewport.SetClipsChildren then viewport:SetClipsChildren(true) end
+ local scrollChild=CreateFrame('Frame',nil,viewport)
+ scrollChild:SetSize(755,480)
+ viewport:SetScrollChild(scrollChild)
+ -- Existing controls use window-relative negative Y positions. The content
+ -- canvas starts 260px above the viewport, retaining all saved UI geometry
+ -- without changing the editor controls or their live preview anchors.
+ local canvas=CreateFrame('Frame',nil,scrollChild)
+ canvas:SetPoint('TOPLEFT',scrollChild,'TOPLEFT',0,scrollTop)
+ canvas:SetSize(755,760)
+ local anchors=CreateFrame('Frame',nil,canvas)
+ anchors:SetAllPoints(canvas)
  local frameLayoutRows={}
  local frameTabButtons={}
  pane=anchors
@@ -613,10 +631,10 @@ function manager:BuildOptions(pane)
   manager:Refresh()
  end)
  unlock:SetPoint('LEFT',all,'RIGHT',12,0)
- local stylePane=CreateFrame('Frame',nil,outer)
- stylePane:SetAllPoints(outer);stylePane:Hide()
- local globalPane=CreateFrame('Frame',nil,outer)
- globalPane:SetAllPoints(outer);globalPane:Hide()
+ local stylePane=CreateFrame('Frame',nil,canvas)
+ stylePane:SetAllPoints(canvas);stylePane:Hide()
+ local globalPane=CreateFrame('Frame',nil,canvas)
+ globalPane:SetAllPoints(canvas);globalPane:Hide()
  if self.StyleSurface then
   self:StyleSurface(stylePane,'sidebar',-258,40)
   self:StyleSurface(globalPane,'sidebar',-258,40)
@@ -626,6 +644,69 @@ function manager:BuildOptions(pane)
  local tabs={anchors=anchors,style=stylePane,global=globalPane}
  local names={{'anchors','ANCHORS'},{'style','STYLE'},{'global','GLOBAL'}}
  local mode='anchors'
+ -- Slim scrollbar stays outside the clipping region, clear of the menu and
+ -- the bottom action bar. Mouse wheel also works over the content viewport.
+ local scrollbar=CreateFrame('Slider',nil,outer)
+ scrollbar:SetOrientation('VERTICAL')
+ scrollbar:SetWidth(9)
+ scrollbar:SetPoint('TOPRIGHT',outer,'TOPRIGHT',-17,-268)
+ scrollbar:SetPoint('BOTTOMRIGHT',outer,'BOTTOMRIGHT',-17,78)
+ scrollbar:SetMinMaxValues(0,1)
+ scrollbar:SetValueStep(1)
+ local rail=scrollbar:CreateTexture(nil,'BACKGROUND')
+ rail:SetPoint('TOP',scrollbar,'TOP',0,0)
+ rail:SetPoint('BOTTOM',scrollbar,'BOTTOM',0,0)
+ rail:SetWidth(3)
+ tint(rail,.24,.28,.33,.75)
+ if self.StyleSlider then self:StyleSlider(rail,true) end
+ scrollbar:SetThumbTexture('Interface\\Buttons\\UI-SliderBar-Button-Vertical')
+ local thumb=scrollbar:GetThumbTexture()
+ if thumb then thumb:SetSize(16,28) end
+ local scrollLimit=0
+ local function scrollTo(value)
+  local number=type(value)=='number' and value or 0
+  local position=math.max(0,math.min(scrollLimit,number))
+  if viewport.SetVerticalScroll then viewport:SetVerticalScroll(position) end
+  return position
+ end
+ scrollbar:SetScript('OnValueChanged',function(_,value) scrollTo(value) end)
+ local function mouseWheel(_,delta)
+  if scrollLimit>0 then
+   local offset=viewport.GetVerticalScroll and viewport:GetVerticalScroll() or 0
+   scrollbar:SetValue(math.max(0,math.min(scrollLimit,offset-(delta or 0)*36)))
+  end
+ end
+ viewport:SetScript('OnMouseWheel',mouseWheel)
+ -- Some WoW client versions dispatch the wheel to the deepest active child.
+ -- Handle it on all three page canvases as well as the scroll viewport.
+ for _,panel in pairs(tabs) do
+  panel:EnableMouseWheel(true)
+  panel:SetScript('OnMouseWheel',mouseWheel)
+ end
+ local function updateScroll(width,height,reset)
+  width=math.max(755,type(width)=='number' and width or 755)
+  height=math.max(760,type(height)=='number' and height or 760)
+  canvas:SetSize(width,height)
+  local extraH=height-760
+  -- Last control's lowest edge, measured relative to the main window top.
+  -- Allow 20px breathing room after it, including at the smallest window.
+  local bottomEdge=(mode=='anchors' and 693+extraH*.30)
+    or (mode=='style' and 684+extraH*.46)
+    or (664+extraH*.36)
+  local visible=math.max(100,height-scrollTop-scrollBottom)
+  local total=math.max(visible,bottomEdge-scrollTop+20)
+  scrollChild:SetSize(width,total)
+  scrollLimit=math.max(0,total-visible)
+  scrollbar:SetMinMaxValues(0,math.max(1,scrollLimit))
+  if scrollLimit>.5 then scrollbar:Show() else scrollbar:Hide() end
+  local old=not reset and viewport.GetVerticalScroll and viewport:GetVerticalScroll() or 0
+  local position=scrollTo(old)
+  scrollbar:SetValue(position)
+ end
+ self._frameOptionScroll={viewport=viewport,canvas=canvas,content=scrollChild,
+  bar=scrollbar,range=function()return scrollLimit end,
+  mode=function()return mode end,
+  scrollTo=function(value)scrollbar:SetValue(value)end}
  for i,item in ipairs(names) do
   local b=button(outer,item[2],142,30,function()
    mode=item[1]
@@ -635,6 +716,7 @@ function manager:BuildOptions(pane)
    if self.ApplyFrameTheme then self:ApplyFrameTheme() end
    if self._refreshStyleOptions then self._refreshStyleOptions() end
    if self._refreshGlobalOptions then self._refreshGlobalOptions() end
+   updateScroll(outer:GetWidth(),outer:GetHeight(),true)
   end,function() return mode==item[1] end)
   b:SetPoint('TOPLEFT',outer,'TOPLEFT',219+(i-1)*155,-221)
   frameTabButtons[i]=b
@@ -683,6 +765,9 @@ function manager:BuildOptions(pane)
   if self._relayoutAnchors then self._relayoutAnchors(width,height) end
   if self._relayoutStyleOptions then self._relayoutStyleOptions(width,height) end
   if self._relayoutGlobalOptions then self._relayoutGlobalOptions(width,height) end
+  updateScroll(width,height,false)
  end
+ -- Initialize scroll height before the first window resize.
+ updateScroll(outer:GetWidth(),outer:GetHeight(),true)
  self:Refresh()
 end
