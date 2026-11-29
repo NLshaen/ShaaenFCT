@@ -8,6 +8,11 @@ Frame.__index=function(t,k)
  return function(self,...) return nil end
 end
 function Frame:SetSize(w,h) self.w=w;self.h=h end
+function Frame:SetScrollChild(child) self.scrollChild=child end
+function Frame:SetVerticalScroll(offset) self.verticalScroll=offset end
+function Frame:GetVerticalScroll() return self.verticalScroll or 0 end
+function Frame:EnableMouseWheel(enabled) self.mouseWheel=enabled end
+function Frame:SetMinMaxValues(min,max) self.minValue=min;self.maxValue=max end
 function Frame:SetWidth(w) self.w=w end
 function Frame:SetHeight(h) self.h=h end
 function Frame:CreateTexture() local t=setmetatable({scripts={},parent=self},Frame);t.kind='Texture';all[#all+1]=t;return t end
@@ -200,6 +205,72 @@ mgr:ResetAllStyles()
 assert(db.frameAnchors.healingReceived.style.fontSize==nil)
 local pane=CreateFrame('Frame',nil,UIParent)
 assert(mgr:BuildOptions(pane)==nil)
+-- FRAME content must be clipped above the persistent bottom action bar.
+-- The sub-tab selectors stay outside the scroll viewport, so they remain
+-- available while the options scroll below them.
+local scroll=assert(mgr._frameOptionScroll,'FRAME options need a footer-safe viewport')
+assert(scroll.viewport.kind=='ScrollFrame' and scroll.viewport.parent==pane)
+assert(scroll.viewport.scrollChild==scroll.content,
+       'ScrollFrame is missing its real scroll child')
+assert(scroll.canvas.parent==scroll.content)
+assert(scroll.viewport.mouseWheel==true,'wheel scrolling should be enabled')
+assert(scroll.viewport.point[1]=='BOTTOMRIGHT' and scroll.viewport.point[2]==pane
+       and scroll.viewport.point[4]==0 and scroll.viewport.point[5]==70,
+       'FRAME viewport must end ABOVE the Reload UI/Close footer')
+local function frameSubtab(name)
+ for _,widget in ipairs(all) do
+  if widget.kind=='Button' and rawget(widget,'label') and widget.label.text==name then
+   widget.scripts.OnClick(widget)
+   return
+  end
+ end
+ error('FRAME sub-tab missing: '..name)
+end
+local function assertBelowViewport(labelName)
+ for _,widget in ipairs(all) do
+  local display=(rawget(widget,'label') and widget.label.text) or (rawget(widget,'_text') and widget._text.text)
+  if widget.kind=='Button' and display==labelName then
+   assert(widget.parent and widget.parent.parent==scroll.canvas,
+          'FRAME control '..labelName..' can paint over footer without clipping')
+   return
+  end
+ end
+ error('FRAME control missing: '..labelName)
+end
+assertBelowViewport('RESET ALL FRAMES')
+assertBelowViewport('RESET STYLE')
+assertBelowViewport('LOCK ALL FRAMES')
+for _,widget in ipairs(all) do
+ if widget.kind=='Button' and rawget(widget,'_text') and widget._text.text=='CHOOSE SOURCE' then
+  local menu=widget._frameDropdownSkin and widget._frameDropdownSkin.popup
+  assert(menu and menu.point and menu.point[1]=='TOPLEFT' and menu.point[2]==widget
+         and menu.point[3]=='BOTTOMLEFT',
+         'GLOBAL dropdown popup must open below the selector, within the clipped viewport')
+ end
+end
+mgr:RelayoutOptions(755,760)
+assert(scroll.mode()=='anchors' and scroll.range()>=20,
+       'ANCHORS must scroll at minimum window height to reveal final controls')
+assert(scroll.bar.shown==true,'visible overflow needs a scrollbar')
+scroll.viewport.scripts.OnMouseWheel(scroll.viewport,-1)
+assert(scroll.viewport:GetVerticalScroll()>0 and
+       scroll.viewport:GetVerticalScroll()<=scroll.range(),
+       'wheel did not scroll safely inside the clipped options area')
+frameSubtab('STYLE')
+assert(scroll.mode()=='style' and scroll.range()>0,
+       'STYLE preview and reset button must scroll above the footer')
+assert(scroll.viewport:GetVerticalScroll()==0,'switching FRAME tabs must reset scroll')
+frameSubtab('GLOBAL')
+assert(scroll.mode()=='global' and scroll.range()==0,
+       'GLOBAL actions should fit at the minimum window size')
+frameSubtab('ANCHORS')
+assert(scroll.mode()=='anchors')
+mgr:RelayoutOptions(1100,940)
+assert(scroll.range()==0 and scroll.bar.shown==false,
+       'resizing taller must remove overflow and hide the scroll control')
+mgr:RelayoutOptions(755,760)
+assert(scroll.range()>=20 and scroll.bar.shown==true,
+       'resizing back to minimum must restore the scroll viewport')
 mgr:SetEditMode(true)
 -- CHECK FRAME must be under the X/Y/Scale sliders, not beside the
 -- size/scale value, and must never affect gameplay text or saved dimensions.

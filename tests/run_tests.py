@@ -118,7 +118,14 @@ assert 'UI PRESETS' in picker and 'presetChips' in picker
 assert 'StyleSlider(top,true)' in picker
 print('Universal graphic dropdown chevrons, theme selectors and color picker integration PASS')
 
-assert 'function self:RelayoutOptions(width,height)' in (root/'FrameManager.lua').read_text()
+frame_manager=(root/'FrameManager.lua').read_text()
+assert "local viewport=CreateFrame('ScrollFrame',nil,outer)" in frame_manager
+assert 'viewport:SetScrollChild(scrollChild)' in frame_manager
+assert 'local scrollTop,scrollBottom=260,70' in frame_manager
+assert "viewport:SetPoint('BOTTOMRIGHT',outer,'BOTTOMRIGHT',0,scrollBottom)" in frame_manager
+assert 'updateScroll(width,height,false)' in frame_manager
+assert 'updateScroll(outer:GetWidth(),outer:GetHeight(),true)' in frame_manager
+assert 'function self:RelayoutOptions(width,height)' in frame_manager
 assert 'function self:RelayoutOptions(width,height)' in (root/'ProfilesUI.lua').read_text()
 assert 'self._relayoutGlobalOptions=function(width,height)' in (root/'FrameGlobal.lua').read_text()
 assert 'FrameManager:RelayoutOptions(width,height)' in core
