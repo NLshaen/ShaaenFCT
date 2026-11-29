@@ -2031,9 +2031,9 @@ local function createWindow()
  local createFilterButton=button(general,'CREATE / UPDATE ShaaenFCT COMBAT LOG FILTER',220,-457,499,31,function()
   local provider=_G.ShaaenFCTCombatFilter
   if not provider then say('Combat filter module is not loaded.');return end
-  local ok,created,index=pcall(provider.Create,provider)
+  local ok,created,index,action=pcall(provider.Create,provider)
   if not ok then say('Combat filter error: '..tostring(created))
-  elseif created then say('ShaaenFCT combat-log filter ready (#'..tostring(index)..'). Select its quick button in the Combat Log.')
+  elseif created then say('ShaaenFCT combat-log filter '..(action or 'saved')..' in Blizzard Combat Log settings (#'..tostring(index)..').')
   else say('Combat filter unavailable: '..tostring(index)) end
  end,true)
  section(general,'PET DAMAGE',-506)
