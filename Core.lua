@@ -935,7 +935,9 @@ local function playerHealAnchor()
  return UIParent
 end
 local function placePlayerHeal(fs,anchor,x,y)
- if anchor==UIParent then
+ if anchor and anchor._shaaenAnchor then
+  fs:SetPoint('CENTER',anchor,'CENTER',x,y)
+ elseif anchor==UIParent then
   fs:SetPoint('CENTER',UIParent,'CENTER',x,y-95)
  else
   fs:SetPoint('CENTER',anchor,'TOP',x,y)
@@ -944,6 +946,17 @@ end
 local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,isHeal,isGlancing,blockKind,unverified,isXP)
  if not plate then return false end
  if not preview and (not db.enabled or (db.damageSource~='coverage' and db.damageSource~='all')) then return false end
+ local routedPlayerChannel=nil
+ if isHeal and not preview then
+  -- Heal and XP are rendered ONCE, directly at the configured channel frame.
+  -- If a channel is disabled, retain the previous player/nameplate anchor.
+  local fm=_G.ShaaenFCTFrameManager
+  local id=isXP and 'extra' or 'healingReceived'
+  if fm and fm:IsEnabled(id) then
+   local anchor=fm:Anchor(id,4)
+   if anchor then plate=anchor;routedPlayerChannel=id end
+  end
+ end
  local removed=not isHeal and allowRemoved and recentForPlate(plate)
  -- Leave ordinary damage anchored on the Blizzard nameplate exactly as in
  -- 0.7.12. Only an already hidden/vanishing nameplate uses the overlay,
@@ -1005,7 +1018,9 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
  elseif critical then fs:SetTextColor(1,.86,.12)
  elseif unverified then fs:SetTextColor(.76,.84,.93)
  else fs:SetTextColor(1,1,1) end
- if damageChannel then dm:StyleCombatText(fs,'damageDeal',critical,1) end
+ if (damageChannel or routedPlayerChannel) and dm then
+  dm:StyleCombatText(fs,damageChannel or routedPlayerChannel,critical,1)
+ end
  -- A secret amount is sent ONLY to the UI setter: no tostring, comparison or math.
  local ok=pcall(function() fs:SetText(amount) end)
  if not ok then fs:Hide();fs:SetParent(UIParent);pool[#pool+1]=fs;return false end
@@ -1055,7 +1070,7 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
   powEnabled=db.powEnabled,critical=critical,
   powPhaseDuration=db.powPhaseDuration,powRatio=db.powRatio,
   powInitScale=db.powInitScale,powMidScale=db.powMidScale,powEndScale=db.powEndScale,
-  baseSize=baseSize,fontName=fontName,lastScale=1,xp=isXP,channel=damageChannel}
+  baseSize=baseSize,fontName=fontName,lastScale=1,xp=isXP,channel=damageChannel or routedPlayerChannel}
  if not isNotice and not isHeal then
   if blockKind then hit.statusLabel=createStatusLabel(fs,fontName,baseSize,'BLOCKED')
   elseif isGlancing then hit.statusLabel=createStatusLabel(fs,fontName,baseSize,'GLANCING') end
@@ -1065,9 +1080,8 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
   -- player anchors are preserved to avoid breaking kill / Coverage attribution.
   if not preview and _G.ShaaenFCTFrameManager then
    local fm=_G.ShaaenFCTFrameManager
-   if isXP then fm:ShowText('extra',amount,false)
-   elseif isHeal then fm:ShowText('healingReceived',amount,critical)
-   end
+   -- Player heal/XP channels now use the animated anchor directly; never mirror.
+   -- Damage Deal already lives on the target nameplate rather than a screen frame.
   end
  -- A BLOCK event may report the amount BLOCKED, not damage landed. Do not
  -- promote that value to last-hit/Overkill; WOUND/DAMAGE with BLOCKED
@@ -2825,9 +2839,6 @@ engine:SetScript('OnEvent',function(_,event,...)
    if fm then
     if action=='WOUND' or action=='DAMAGE' then
      fm:ShowText('damageReceived',amount,safeValue(descriptor) and descriptor=='CRITICAL')
-    elseif action=='MISS' or action=='MISSED' or action=='DODGE'
-       or action=='PARRY' or action=='BLOCK' or action=='BLOCKED' then
-     fm:ShowText('ability',action,false)
     end
    end
    -- Keep the amount untouched: on Forever it may be a secret combat value.
