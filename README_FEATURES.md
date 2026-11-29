@@ -282,3 +282,23 @@ editor switch. No GitHub push, tag or release.
   treatment for the `PROFILE / SAVE & SHARE` heading.
 - Regression tests cover color changes, cancel/accept, recent colors, HEX/RGB,
   default-color migration and unchanged external settings. No push/tag.
+
+## Responsive interface and FRAME preview (local v0.7.48, no push)
+
+- The resizable main window updates General, Fonts, Style, Animation (Arc,
+  Popup, Float, Bounce and POW), FRAME (Anchors/Style/Global) and Profile.
+- All five FRAME channel buttons, position sliders, style fields, color
+  palettes, dropdowns and global action buttons reflow with the window.
+- PROFILE name/selector and Save/Load/Delete/Export/Import buttons grow with
+  the window. The copy/paste text area uses available vertical room and
+  preserves its text while resizing back down.
+- FRAME > STYLE has a readable full-width `PREVIEW CURRENT` button and
+  a preview window that adapts to both width and height. Normal/critical
+  Damage Deal examples remain distinct and respect their saved colors.
+  Healing, Damage Received, Ability and Extra preview their relevant texts
+  rather than a generic damage number.
+- Preview-only text is fitted into its window; in-game font sizes, combat
+  animations, nameplate anchoring, FPS-sensitive UI events and SavedVariables
+  are not altered. No per-frame OnUpdate polling is used for reflow.
+- Lua syntax, simulated controls, reflow and ZIPs were checked. The changes
+  still require validation in WoW Forever before publication.

@@ -1,3 +1,19 @@
+ShaaenFCT v0.7.48 | Responsive settings and FRAME preview (LOCAL, NO PUSH)
+
+- Window resizing now reflows controls throughout Settings, Animation,
+  FRAME (ANCHORS, STYLE and GLOBAL), and PROFILE. The existing Settings tabs
+  and animation selectors stay on one row and use available horizontal space.
+- FRAME > STYLE: PREVIEW CURRENT is now a readable, full-width 232x30 button
+  at the 755x760 minimum, expanding as the settings window grows.
+  The preview area also expands and shrinks with the window; sample text
+  fits the preview without modifying the actual combat font size.
+- Frame examples: Damage Deal shows normal and critical colors, Healing shows
+  +5,678, Damage Received shows -2,350, Ability shows OVERPOWER!, Extra shows
+  +120 XP. These are local preview samples, not protected combat amounts.
+- PROFILE share text scroll area grows in taller windows. The option-row and
+  dropdown widths follow the available width and return to minimum size.
+- No remote changes: no push, tag, or GitHub release. Test in WoW Forever.
+
 ShaaenFCT v0.7.48 | Unified themed color pickers and dropdowns (NO PUSH)
 
 Settings > Style selects the theme shared by FRAME, General, Animation,
@@ -32,7 +48,8 @@ ShaaenFCT v0.7.48 | FRAME dropdown/style cleanup (local, no push)
   STYLE > Animation Preset and GLOBAL > Choose Source.
 - FRAME > STYLE no longer offers Border color. Editor guide borders use
   channel default colors; old profile border colors are ignored on import.
-- The PREVIEW CURRENT button has been reduced from 139x33 to 83x20.
+- Historical: PREVIEW CURRENT was once reduced from 139x33 to 83x20.
+  The current responsive implementation uses at least 232x30.
 - Previous FRAME routing, damage colors and profiles are unchanged.
 
 ShaaenFCT v0.7.48 | PROFILE / Overkill changes (local, no push)
