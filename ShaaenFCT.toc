@@ -8,6 +8,7 @@ Fonts/CustomFonts.lua
 NameplateDisplay.lua
 PlayerDisplay.lua
 AnimationPreview.lua
+FrameManager.lua
 Core.lua
 Integration.lua
 VersionNotifier.lua

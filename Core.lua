@@ -1050,7 +1050,15 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
   if blockKind then hit.statusLabel=createStatusLabel(fs,fontName,baseSize,'BLOCKED')
   elseif isGlancing then hit.statusLabel=createStatusLabel(fs,fontName,baseSize,'GLANCING') end
  end
- active[#active+1]=hit
+  active[#active+1]=hit
+  -- The five optional frames mirror genuine events; original nameplate and
+  -- player anchors are preserved to avoid breaking kill / Coverage attribution.
+  if not preview and _G.ShaaenFCTFrameManager then
+   local fm=_G.ShaaenFCTFrameManager
+   if isXP then fm:ShowText('extra',amount,false)
+   elseif isHeal then fm:ShowText('healingReceived',amount,critical)
+   elseif not isNotice then fm:ShowText('damageDeal',amount,critical) end
+  end
  -- A BLOCK event may report the amount BLOCKED, not damage landed. Do not
  -- promote that value to last-hit/Overkill; WOUND/DAMAGE with BLOCKED
  -- descriptor still reports real landed damage and remains eligible.
@@ -1768,6 +1776,7 @@ local function createWindow()
  local general=addTab('general')
  local stylePane=addTab('style')
  local typeface=addTab('fonts')
+ local framePane=addTab('frame')
  local animation=addTab('animation')
  local about=addTab('about')
  local help=addTab('help')
@@ -1801,13 +1810,16 @@ local function createWindow()
   if chosen=='fonts' and refreshFonts then refreshFonts() end
   if chosen=='style' and refreshStyle then refreshStyle() end
   if chosen=='animation' and animationPreview then animationPreview:Refresh(true) end
+  if _G.ShaaenFCTFrameManager then
+   _G.ShaaenFCTFrameManager:SetEditMode(chosen=='frame' and w:IsShown())
+  end
  end
  local function selectTab(key)
   mainPage=key
   markTabs()
  end
  local function selectSettingsSection(key)
-  if key~='general' and key~='style' and key~='fonts' then return end
+  if key~='general' and key~='style' and key~='fonts' and key~='frame' then return end
   db.settingsSection=key
   selectTab('settings')
  end
@@ -1822,12 +1834,12 @@ local function createWindow()
  nav('animation','ANIMATION',-147)
  nav('help','HELP',-199)
  nav('about','ABOUT',-251)
- for i,entry in ipairs({{'general','GENERAL'},{'style','STYLE'},{'fonts','FONTS'}}) do
+ for i,entry in ipairs({{'general','GENERAL'},{'style','STYLE'},{'fonts','FONTS'},{'frame','FRAME'}}) do
   local key,name=entry[1],entry[2]
   local b=button(settingsBar,name,2+(i-1)*167,-4,158,34,function() selectSettingsSection(key) end)
   settingsButtons[key]=b
   addResponsive(function(extra)
-   local width=(490+extra-16)/3
+   local width=(490+extra-24)/4
    b:ClearAllPoints()
    b:SetPoint('TOPLEFT',settingsBar,'TOPLEFT',2+(i-1)*(width+8),-4)
    b:SetSize(width,34)
@@ -1903,8 +1915,14 @@ local function createWindow()
  w:SetScript('OnShow',function()
   local newName,newVersion=wowClientVersions()
   addonFooter:SetText('ADDON  v'..addonVersion())
+  if _G.ShaaenFCTFrameManager and db.settingsSection=='frame' and mainPage=='settings' then
+   _G.ShaaenFCTFrameManager:SetEditMode(true)
+  end
   wowNameFooter:SetText(newName)
   wowNumberFooter:SetText('v'..newVersion)
+ end)
+ w:SetScript('OnHide',function()
+  if _G.ShaaenFCTFrameManager then _G.ShaaenFCTFrameManager:SetEditMode(false) end
  end)
  -- GENERAL: independent clickable on/off switches, with exclusive damage sources.
  header(general,'General','Addon status, combat source, log and Overkill',true)
@@ -1959,6 +1977,11 @@ local function createWindow()
   logToggle:RefreshSwitch(db.combatLogEnabled~=false)
   petAssistButton:RefreshSwitch(db.petAssist)
   killToggle:RefreshSwitch(db.showKillingBlow)
+ end
+ -- FRAME / five independent fixed positions; module handles layout and persistence.
+ if _G.ShaaenFCTFrameManager then
+  local ok,err=pcall(_G.ShaaenFCTFrameManager.BuildOptions,_G.ShaaenFCTFrameManager,framePane)
+  if not ok then say('Frame settings unavailable: '..tostring(err)) end
  end
  -- TYPOGRAPHY / isolate font UI compatibility so other panels can always build.
  local typographyOK, typographyError = pcall(function()
@@ -2696,7 +2719,8 @@ engine:SetScript('OnEvent',function(_,event,...)
   if type(db.combatLogEnabled)~='boolean' then db.combatLogEnabled=true end
   if type(db.discordInvite)~='string' then db.discordInvite='' end
   if not UI_COLOR_STYLES[db.uiColorStyle] then db.uiColorStyle='ember' end
-  if db.settingsSection~='general' and db.settingsSection~='style' and db.settingsSection~='fonts' then db.settingsSection='general' end
+  if db.settingsSection~='general' and db.settingsSection~='style'
+      and db.settingsSection~='fonts' and db.settingsSection~='frame' then db.settingsSection='general' end
   if type(db.windowScale)~='number' or db.windowScale~=db.windowScale then db.windowScale=100 end
   db.windowScale=math.max(75,math.min(120,math.floor(db.windowScale+.5)))
   if type(db.windowOpacity)~='number' or db.windowOpacity~=db.windowOpacity then db.windowOpacity=100 end
@@ -2713,7 +2737,8 @@ engine:SetScript('OnEvent',function(_,event,...)
  if type(db.powEnabled)~='boolean' then db.powEnabled=true end
   -- v0.7.42 removes the selectable Smart mode. Keep player / all choices.
   if db.damageSource~='coverage' and db.damageSource~='player' and db.damageSource~='all' then db.damageSource='coverage' end
-  db.settingsVersion=9
+  db.settingsVersion=10
+  if _G.ShaaenFCTFrameManager then _G.ShaaenFCTFrameManager:Configure(db) end
   if db.damageSource=='player' then enableNative() else disableNative() end
   if db.enabled and db.damageSource=='coverage' then enableFilteredLog() end
   say('v'..addonVersion()..' loaded / '..db.damageSource..' mode /sfct')
@@ -2761,6 +2786,17 @@ engine:SetScript('OnEvent',function(_,event,...)
   -- Once the mob is readably dead, a soft token may be the sole late signal.
   if type(unit)~='string' or not safeValue(action) then return end
   if unit=='player' then
+   -- These are incoming player events, not outgoing target damage.
+   -- Pass through protected amounts unchanged; never infer the attacker.
+   local fm=_G.ShaaenFCTFrameManager
+   if fm then
+    if action=='WOUND' or action=='DAMAGE' then
+     fm:ShowText('damageReceived',amount,safeValue(descriptor) and descriptor=='CRITICAL')
+    elseif action=='MISS' or action=='MISSED' or action=='DODGE'
+       or action=='PARRY' or action=='BLOCK' or action=='BLOCKED' then
+     fm:ShowText('ability',action,false)
+    end
+   end
    -- Keep the amount untouched: on Forever it may be a secret combat value.
    -- A heal on someone else or the pet is deliberately not displayed here.
    if action=='HEAL' or action=='HEALED' then
