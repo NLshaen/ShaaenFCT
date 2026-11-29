@@ -76,7 +76,13 @@ local function onEvent(_,event,...)
   -- SPELL_ACTIVE: Execute, Overpower, Riposte, and any other class ability
   -- announced by this client's Blizzard floating-combat-text event stream.
   local kind,spell=...
-  if kind=='SPELL_ACTIVE' then sendProc(spell) end
+  if type(issecretvalue)=='function' and issecretvalue(kind) then return end
+  if kind~='SPELL_ACTIVE' and C_CombatText
+      and type(C_CombatText.GetCurrentEventInfo)=='function' then
+   local ok,eventType,eventSpell=pcall(C_CombatText.GetCurrentEventInfo)
+   if ok then kind=eventType;spell=eventSpell end
+  end
+  if kind=='SPELL_ACTIVE' then sendProc(spellName(spell) or spellName(select(3,...))) end
  elseif event=='SPELL_ACTIVATION_OVERLAY_SHOW' or event=='SPELL_ACTIVATION_OVERLAY_GLOW_SHOW' then
   sendProc(spellName((...)))
  elseif event=='CHAT_MSG_COMBAT_FACTION_CHANGE' then
