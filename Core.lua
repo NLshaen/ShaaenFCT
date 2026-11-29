@@ -2666,8 +2666,6 @@ local function createWindow()
  label(help,'/sfct plate traffic  Damage routing counts',220,-545,12)
  label(help,'/sfct pet on | off    Own pet target filter',220,-573,12)
  label(help,'/sfct ui reset          Restore scale and opacity to 100%.',220,-602,11,.69,.73,.77)
- section(help,'MY GUILD  /  BETA TESTERS',-624)
- label(help,'Cyradis  -  Thanks for the in-game debugging help!',220,-654,12,.83,.89,.95)
  -- Persistent action bar: buttons remain at the bottom-right while resizing.
  local footerLine=fixedTexture(w,'BOTTOMLEFT',207,56,506,1,.25,.28,.33,.85)
  footerLine:SetPoint('BOTTOMRIGHT',w,'BOTTOMRIGHT',-35,56)
