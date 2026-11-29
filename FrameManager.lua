@@ -14,7 +14,7 @@ local definitions = {
 }
 local root, config, editing, selected = {}, nil, false, 'damageDeal'
 local refresh, rows = nil, {}
-local animations, textPool = {}, {}
+local animations, textPool, signPool = {}, {}, {}
 -- Core.lua also animates healing directly inside a movable channel anchor.
 -- Keep the anchor visible until Core has finished its own animation.
 local externalUntil = {}
@@ -237,10 +237,13 @@ function manager:Refresh()
   f:SetSize(st.width,st.height)
   positionFrame(f,c)
   f:EnableMouse(editing and not c.locked)
-  f._background:SetAlpha(editing and (st.backgroundEnabled and st.opacity*.88 or st.opacity*.24) or (st.backgroundEnabled and st.opacity*.62 or 0))
+  -- The five frames are positioning anchors, NOT visible gameplay panels.
+  -- Only the explicit FRAME editor reveals their guides. Normal combat always
+  -- displays text alone, even when a saved preview background/border is ON.
+  f._background:SetAlpha(editing and (st.backgroundEnabled and st.opacity*.88 or st.opacity*.24) or 0)
   for _,edge in ipairs(f._border) do
    tint(edge,st.borderColor[1],st.borderColor[2],st.borderColor[3],1)
-   edge:SetAlpha(st.borderEnabled and st.opacity*(editing and 1 or .72) or 0)
+   edge:SetAlpha(editing and st.borderEnabled and st.opacity or 0)
   end
   f._label:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
   local good=pcall(f._label.SetFont,f._label,self:FontFor(st.font),math.min(st.fontSize,18),st.outline and 'OUTLINE' or '')
@@ -255,6 +258,11 @@ function manager:Refresh()
     local ok=pcall(fs.SetFont,fs,self:FontFor(st.font),math.floor(st.fontSize*(a.critical and 1.28 or 1)+.5),st.outline and 'OUTLINE' or '')
     if not ok then fs:SetFont('Fonts\\ARIALN.TTF',st.fontSize,'OUTLINE') end
     fs:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
+    if a.sign then
+     local okSign=pcall(a.sign.SetFont,a.sign,self:FontFor(st.font),math.floor(st.fontSize*(a.critical and 1.28 or 1)+.5),st.outline and 'OUTLINE' or '')
+     if not okSign then a.sign:SetFont('Fonts\\ARIALN.TTF',st.fontSize,'OUTLINE') end
+     a.sign:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
+    end
    end
   end
   if editing or active then f:Show() else f:Hide() end
