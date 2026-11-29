@@ -10,6 +10,7 @@ PlayerDisplay.lua
 AnimationPreview.lua
 FrameManager.lua
 FrameMotion.lua
+Profiles.lua
 FrameUITheme.lua
 FrameStyles.lua
 FramePreview.lua

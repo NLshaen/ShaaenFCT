@@ -2805,6 +2805,7 @@ engine:SetScript('OnEvent',function(_,event,...)
   if db.damageSource~='coverage' and db.damageSource~='player' and db.damageSource~='all' then db.damageSource='coverage' end
   db.settingsVersion=10
   if _G.ShaaenFCTFrameManager then _G.ShaaenFCTFrameManager:Configure(db) end
+  if _G.ShaaenFCTProfiles then _G.ShaaenFCTProfiles:Configure(db,defaults,ranges) end
   if db.damageSource=='player' then enableNative() else disableNative() end
   if db.enabled and db.damageSource=='coverage' then enableFilteredLog() end
   say('v'..addonVersion()..' loaded / '..db.damageSource..' mode /sfct')
