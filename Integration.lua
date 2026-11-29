@@ -19,17 +19,19 @@ end
 
 -- The minimap must open settings directly: slash commands can be wrapped
 -- by another addon, and a persisted 0% window opacity makes :Show() invisible.
-local function openSettingsFromMinimap()
- local fn=_G.ShaaenFCTOpenSettings
+local function toggleSettingsFromMinimap()
+ -- Core.lua owns the real window and its visibility. Never track a second
+ -- boolean here: closing via ESC or the bottom Close button must be honored.
+ local fn=_G.ShaaenFCTToggleSettings
  if type(fn)=='function' then
   local ok,success,reason=pcall(fn)
   if ok and success then return end
   if DEFAULT_CHAT_FRAME then
-   DEFAULT_CHAT_FRAME:AddMessage('|cffffa447shaaenFCT|r  Minimap settings error: '..tostring(ok and reason or success))
+   DEFAULT_CHAT_FRAME:AddMessage('|cffffa447shaaenFCT|r  Minimap toggle error: '..tostring(ok and reason or success))
   end
  end
- -- Keep the normal slash command as fallback for unusual load orders.
- runCommand('open center')
+ -- Legacy fallback: an empty /sfct call toggles the window.
+ runCommand('')
 end
 
 local function whiteTexture(frame,r,g,b,a)
@@ -200,7 +202,13 @@ local function createMinimapButton()
  border:SetSize(52,52)
  border:SetPoint('CENTER',b,'CENTER',0,0)
  border:SetTexture('Interface\\Minimap\\MiniMap-TrackingBorder')
- b:SetHighlightTexture('Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight') b:SetScript('OnEnter',showTooltip)
+ b:SetHighlightTexture('Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight')
+ -- A fresh mouse press starts a fresh click; suppress only a click emitted
+ -- immediately after a drag, not the player's next deliberate click.
+ b:SetScript('OnMouseDown',function(self,button)
+  if button=='LeftButton' then self._justDragged=false end
+ end)
+ b:SetScript('OnEnter',showTooltip)
  b:SetScript('OnLeave',function() if GameTooltip then GameTooltip:Hide() end end)
  b:SetScript('OnClick',function(_,mouseButton)
   if mouseButton=='RightButton' then
@@ -212,10 +220,15 @@ local function createMinimapButton()
    end
   else
    if quickMenu then quickMenu:Hide() end
-   openSettingsFromMinimap()
+   if b._justDragged then
+    b._justDragged=false
+    return
+   end
+   toggleSettingsFromMinimap()
   end
  end)
  b:SetScript('OnDragStart',function(self)
+  self._justDragged=true
   if quickMenu then quickMenu:Hide() end
   self:SetScript('OnUpdate',updateDrag)
  end)

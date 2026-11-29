@@ -37,6 +37,6 @@ def check(path, run=False):
 for path in sorted(root.rglob('*.lua')):
     check(path)
 print('Syntax PASS')
-for script in ['test_frame_router.lua','test_frame_styles.lua']:
+for script in ['test_frame_router.lua','test_frame_styles.lua','test_minimap_toggle.lua']:
     check(root / 'tests' / script, run=True)
 print('Mocked tests PASS')

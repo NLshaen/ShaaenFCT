@@ -1699,6 +1699,9 @@ local function valueSlider(parent,key,title,y,formatSuffix)
   v=math.max(r[1],math.min(r[2],v))
   db[key]=math.floor(v*1000+.5)/1000
   value:SetText(string.format('%.'..r[4]..'f',db[key])..(formatSuffix or ''))
+  if (key=='size' or key=='critScale') and _G.ShaaenFCTFrameManager then
+   _G.ShaaenFCTFrameManager:Refresh()
+  end
  end
  slider:SetScript('OnValueChanged',function(_,n) show(n) end)
  slider:SetValue(db[key]);show(db[key])
@@ -2121,6 +2124,9 @@ local function createWindow()
       db[key]=option.name
       if key=='uiFont' then refreshUIFont() end
       if refreshSamples then refreshSamples() end
+      if (key=='font' or key=='critFont') and _G.ShaaenFCTFrameManager then
+       _G.ShaaenFCTFrameManager:Refresh()
+      end
       selected.caption:SetText(option.name)
       popup:Hide();search:ClearFocus()
      end)
@@ -2152,6 +2158,7 @@ local function createWindow()
  local outline
  outline=toggleRow(typeface,'Font outline',-467,function()
   db.outline=not db.outline
+  if _G.ShaaenFCTFrameManager then _G.ShaaenFCTFrameManager:Refresh() end
   if refreshSamples then refreshSamples() end
   outline:RefreshSwitch(db.outline)
  end)
@@ -2646,6 +2653,16 @@ local function openSettingsCentered()
  return true
 end
 _G.ShaaenFCTOpenSettings=openSettingsCentered
+-- Single authoritative toggle for minimap left clicks. Other settings panels
+-- and slash commands can open this same window; always inspect its live state.
+_G.ShaaenFCTToggleSettings=function()
+ if not db then return false,'SavedVariables not initialized' end
+ if window and window:IsShown() then
+  window:Hide()
+  return true
+ end
+ return openSettingsCentered()
+end
 
 local function status()
  say('v'..addonVersion()..' / '..(db.enabled and 'ENABLED' or 'DISABLED')..' / Source: '..db.damageSource)

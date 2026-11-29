@@ -78,3 +78,21 @@ The sample preview uses `2350` as its raw value and produces `-2350` visually.
 The patch preserves the existing `0.7.48` version, positions, colors and animations.
 Tested with Lua syntax checks and mocked UI/protected-value tests; live WoW
 Forever combat verification remains necessary. No GitHub push or new tag.
+
+## Shared Settings > Fonts and minimap behavior (local changes, no push)
+
+All five FRAME text channels (and their previews, including the incoming-damage
+minus sign) inherit **normal font**, **critical font**, **font size**,
+**critical scale** and **outline** from **Settings > Fonts**. The FRAME > STYLE
+panel no longer exposes separate font/size/outline controls, and its legacy
+per-frame typography fields are discarded during initialization. FRAME's own
+colors, opacity, anchor size and positions are retained.
+
+The minimap launcher uses a bundled transparent circular TGA icon with the
+Blizzard native tracking ring. Left click **opens or closes** the addon settings;
+right click still opens the quick menu, and left dragging still changes icon
+position. The live window state is checked for every click, so ESC and the
+bottom Close button remain synchronized.
+
+Syntax and mocked regression tests passed. The appearance and event timing
+still require validation inside WoW Forever. No GitHub push/tag/release.
