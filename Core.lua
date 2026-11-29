@@ -2606,6 +2606,9 @@ local function createWindow()
   anchorTopLeft(previewStyleButton,animation,220+half+14,-262)
  end)
  selectAnimationStyle(db.animationStyle or 'arc')
+ -- Match the typography, dividing rule and accent line used by the other
+ -- left-navigation sections rather than a separately styled PROFILE title.
+ header(profilesPane,'Profile','Save & Share - manage your saved configurations')
  -- Export/import is isolated in a separate module. A saved profile changes
  -- only persisted configuration and never executes pasted text as Lua code.
  if _G.ShaaenFCTProfiles and _G.ShaaenFCTProfiles.BuildOptions then

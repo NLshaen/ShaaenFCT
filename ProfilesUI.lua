@@ -49,8 +49,8 @@ function service:BuildOptions(pane,skin,afterLoad,styleFont)
   b._text=text
   return b
  end
- local head=label('PROFILE  /  SAVE & SHARE',20,220,-123,true)
- label('Save the active configuration, load a saved profile, or share a text code.',12,220,-152)
+ -- The shared Core.header() draws PROFILE / Save & Share with the same
+ -- title, subtitle and accent divider as Animation, Help and About.
  label('PROFILE NAME',12,220,-220,true)
  local name=CreateFrame('EditBox',nil,pane)
  name:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-239);name:SetSize(485,28)
