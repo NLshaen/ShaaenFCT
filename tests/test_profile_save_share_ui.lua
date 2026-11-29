@@ -1,4 +1,4 @@
--- PROFILE UI: tab selection, graphic theme sync, export and typography.
+-- PROFILE UI: save/share only, no redundant theme editor; test export and fonts.
 local widgets={}
 local W={}
 W.__index=function(t,k)
@@ -53,13 +53,12 @@ local themes={
  amethyst={accent={.78,.58,1},soft={.89,.77,1},sidebar={.10,.08,.13},button={.16,.14,.21},hover={.55,.31,.80}},
  graphite={accent={.84,.87,.92},soft={1,1,1},sidebar={.09,.10,.11},button={.16,.16,.18},hover={.6,.66,.74}},
 }
-local changeCount=0
 local fontCount=0
 local pane=CreateFrame('Frame','ProfilesPanel')
 p:BuildOptions(pane,function()return themes[db.uiColorStyle] or themes.ember end,
- function()end,function(key)assert(key==db.uiColorStyle);changeCount=changeCount+1 end,
+ function()end,
  function(font,size)font:SetFont('Fonts\\ARIALN.TTF',size);fontCount=fontCount+1 end)
-assert(fontCount>15,'PROFILE text did not use the shared interface font')
+assert(fontCount>8,'PROFILE text did not use the shared interface font')
 local function buttonWithText(text)
  for _,widget in ipairs(widgets) do
   if widget.kind=='FontString' and widget.text==text and widget.parent and widget.parent.kind=='Button' then
@@ -68,32 +67,31 @@ local function buttonWithText(text)
  end
  error('missing profile button '..text)
 end
-local savenav=buttonWithText('SAVE & SHARE')
-local stylenav=buttonWithText('GLOBAL STYLE')
+-- PROFILE displays only save/share, not GLOBAL STYLE or any theme cards.
 assert(pane.shown)
-assert(not p:SetGlobalStyle('invalid'),'invalid themes must be rejected')
-assert(db.uiColorStyle=='ember')
-assert(p:GetGlobalStyle()=='ember')
-stylenav:Click()
-assert(stylenav._selected and not savenav._selected)
-local amethyst=buttonWithText('AMETHYST')
-amethyst:Click()
-assert(db.uiColorStyle=='amethyst' and changeCount==1,'theme not synchronized')
-assert(amethyst._selected,'theme card did not show active state')
+assert(not p.SetGlobalStyle and not p.GetGlobalStyle,'removed PROFILE theme API still exposed')
+for _,widget in ipairs(widgets) do
+ if widget.kind=='FontString' then
+  assert(widget.text~='GLOBAL STYLE','old PROFILE theme tab was not removed')
+  assert(widget.text~='AMETHYST' and widget.text~='GRAPHITE' and widget.text~='EMERALD',
+   'obsolete theme values still rendered in PROFILE')
+ end
+end
+assert(buttonWithText('SAVE CURRENT'))
+assert(buttonWithText('EXPORT ACTIVE'))
+assert(buttonWithText('IMPORT TEXT'))
 assert(p:Save('Graphic'))
 assert(p:GetActiveName()=='Graphic')
 local share=assert(p:Export('Graphic'))
-assert(share:find('uiColorStyle|s|amethyst',1,true),'graphic theme missing in share text')
--- External Settings > Style edits the same setting.
+-- Settings > Style remains a saved setting, not a separate PROFILE editor.
+assert(share:find('uiColorStyle|s|ember',1,true),'settings theme missing from shared profile')
 db.uiColorStyle='graphite'
 p._profilesRefresh()
-assert(buttonWithText('GRAPHITE')._selected and not amethyst._selected)
-savenav:Click()
-assert(savenav._selected and not stylenav._selected)
+assert(db.uiColorStyle=='graphite','PROFILE refresh changed theme unexpectedly')
 assert(p:Import(share,'Imported theme'))
 assert(p:GetActiveName()=='Graphic','import must not change active profile')
 assert(p:Load('Imported theme'))
-assert(db.uiColorStyle=='amethyst','loading the share did not restore theme')
+assert(db.uiColorStyle=='ember','loading a profile must restore saved UI preferences')
 assert(p:GetActiveName()=='Imported theme')
 p._profilesRefresh()
 local currentLabel=false
@@ -128,4 +126,4 @@ assert(p:GetActiveName()=='Imported theme','selecting a saved profile must not l
 local chosenBox=false
 for _,w in ipairs(widgets) do if w.kind=='EditBox' and w.text=='Graphic' then chosenBox=true end end
 assert(chosenBox,'choosing a dropdown entry did not update Profile Name')
-print('PASS profile UI: global style, synced selection, shared font and text export')
+print('PASS profile UI: single save/share pane, no theme tab, profile import/export')

@@ -182,6 +182,32 @@ assert(db.frameAnchors.healingReceived.style.fontSize==nil)
 local pane=CreateFrame('Frame',nil,UIParent)
 assert(mgr:BuildOptions(pane)==nil)
 mgr:SetEditMode(true)
+-- CHECK FRAME must be under the X/Y/Scale sliders, not beside the
+-- size/scale value, and must never affect gameplay text or saved dimensions.
+local guideButton=nil
+for _,w in ipairs(all) do
+ if w.kind=='Button' and w.label and w.label.text=='CHECK FRAME: ON' then
+  guideButton=w;break
+ end
+end
+assert(guideButton,'CHECK FRAME toggle missing from ANCHORS')
+assert(guideButton.point and guideButton.point[5]==-630,
+ 'CHECK FRAME must be below numeric X/Y/Scale values')
+assert(mgr:AreGuidesVisible() and received._border[1].alpha>0)
+local widthBefore=db.frameAnchors.damageReceived.style.width
+local scaleBefore=db.frameAnchors.damageReceived.scale
+guideButton.scripts.OnClick(guideButton)
+assert(not mgr:AreGuidesVisible() and guideButton.label.text=='CHECK FRAME: OFF')
+assert(received._border[1].alpha==0 and received._background.alpha==0,
+ 'CHECK FRAME OFF did not hide editor guides')
+assert(db.frameAnchors.damageReceived.style.width==widthBefore and
+       db.frameAnchors.damageReceived.scale==scaleBefore,
+ 'CHECK FRAME changed size/scale settings')
+assert(mgr:ShowText('damageReceived',237,false),
+ 'CHECK FRAME must not disable or affect combat text')
+guideButton.scripts.OnClick(guideButton)
+assert(mgr:AreGuidesVisible() and guideButton.label.text=='CHECK FRAME: ON')
+assert(received._border[1].alpha>0,'CHECK FRAME ON did not show editor guides')
 mgr:Select('ability')
 assert(mgr:SelectedId()=='ability')
 assert(mgr._refreshStyleOptions)

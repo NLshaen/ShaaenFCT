@@ -37,7 +37,7 @@ def check(path, run=False):
 for path in sorted(root.rglob('*.lua')):
     check(path)
 print('Syntax PASS')
-for script in ['test_frame_router.lua','test_frame_styles.lua','test_minimap_toggle.lua','test_profiles.lua','test_profile_global_style.lua','test_frame_motion.lua']:
+for script in ['test_frame_router.lua','test_frame_styles.lua','test_minimap_toggle.lua','test_profiles.lua','test_profile_save_share_ui.lua','test_frame_motion.lua']:
     check(root / 'tests' / script, run=True)
 print('Mocked tests PASS')
 
@@ -50,4 +50,11 @@ assert "section(general,'OVERKILL ANIMATION PRESET'" in core
 ui=(root/'ProfilesUI.lua').read_text()
 assert "button('PREVIOUS'" not in ui and "button('NEXT'" not in ui
 assert 'CURRENT PROFILE:' in ui and 'OnMouseWheel' in ui
-print('Profile and Overkill UI structure PASS')
+assert 'GLOBAL STYLE' not in ui and 'themeCards' not in ui and 'swatchColors' not in ui
+assert 'w._resizeGrip=resizeGrip' in core
+assert 'local gripLines={}' in core and "resizeGrip:SetScript('OnDragStart'" in core
+assert "local gripSurface=resizeGrip:CreateTexture" in core
+frame=(root/'FrameManager.lua').read_text()
+assert "'CHECK FRAME: ON'" in frame and "SetPoint('TOPLEFT',pane,'TOPLEFT',220,-630)" in frame
+assert 'showGuides=editing and guidesVisible' in frame
+print('PROFILE, resize handle, FRAME guides and Overkill structure PASS')
