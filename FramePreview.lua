@@ -15,6 +15,22 @@ function manager:PreviewOne(id)
  if not sample then return false end
  return self:ShowText(id,sample.text,sample.critical,true)
 end
+-- Preview Current starts both normal and critical samples for the selected
+-- channel. Safe, fixed local values are used, never secret combat amounts.
+local pairSamples={
+ damageDeal={'1284','12840'},
+ healingReceived={'+5678','+12840'},
+ damageReceived={'2350','9840'}, -- ShowText attaches a separate minus glyph
+ ability={'OVERPOWER!','EXECUTE!'},
+ extra={'+120 XP','+250 XP'},
+}
+function manager:PreviewPair(id)
+ local pair=pairSamples[id]
+ if not pair then return false end
+ local normal=self:ShowText(id,pair[1],false,true)
+ local critical=self:ShowText(id,pair[2],true,true)
+ return normal or critical
+end
 function manager:PreviewAll()
  local count=0
  for _,item in ipairs(self:Definitions()) do
