@@ -60,3 +60,21 @@ that proc; this is a game-client API limitation, not a failed text renderer.
 
 Regression tests simulate protected event types, ability IDs and wallet values.
 These tests are not a substitute for an actual WoW Forever combat session.
+
+## FRAME combat text only + incoming damage prefix (local fix)
+
+Outside **Settings > FRAME**, the five anchor frames remain visually transparent:
+no background, border or channel title is drawn, regardless of saved Preview
+background/Preview border settings. These graphics are editor-only positioning
+guides. During gameplay, the frames may be shown as invisible parents to render
+their moving text; this does not display a panel on screen.
+
+**Damage Received** now displays a `-` directly before incoming damage, including
+amounts from `UNIT_COMBAT` that the WoW Forever client marks as secret. The sign
+is a separate animated FontString next to the untouched amount: protected
+values are not converted, concatenated or examined. Both parts fade together.
+The sample preview uses `2350` as its raw value and produces `-2350` visually.
+
+The patch preserves the existing `0.7.48` version, positions, colors and animations.
+Tested with Lua syntax checks and mocked UI/protected-value tests; live WoW
+Forever combat verification remains necessary. No GitHub push or new tag.

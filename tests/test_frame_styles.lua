@@ -56,6 +56,44 @@ assert(db.frameAnchors.extra.style.opacity==1)
 assert(mgr:ShowText('extra','123',false)==false)
 assert(mgr:PreviewOne('extra')==true)
 assert(mgr:PreviewAll()==5)
+-- Combat anchors must remain invisible even if the user has enabled editor
+-- preview backgrounds/borders. Only animated text is visible in the game.
+local received
+for _,widget in ipairs(all) do
+ if widget.name=='ShaaenFCTAnchor_damageReceived' then received=widget;break end
+end
+assert(received and received._background.alpha==0)
+assert(received._border[1].alpha==0 and received._label.alpha==0)
+db.frameAnchors.damageReceived.style.backgroundEnabled=true
+db.frameAnchors.damageReceived.style.borderEnabled=true
+mgr:Refresh()
+assert(received._background.alpha==0 and received._border[1].alpha==0,
+       'live damage anchor showed a panel instead of text only')
+-- A secret-value stand-in throws on concatenation/stringification/comparison.
+-- The actual amount must reach FontString:SetText unchanged, next to a '-' FS.
+local protectedAmount=setmetatable({}, {
+ __tostring=function() error('protected combat amount converted') end,
+ __concat=function() error('protected combat amount concatenated') end,
+ __lt=function() error('protected combat amount compared') end,
+})
+assert(mgr:ShowText('damageReceived',protectedAmount,false))
+local numeric,minus
+for _,widget in ipairs(all) do
+ if widget.kind=='FontString' and widget.parent==received then
+  if rawequal(widget.text,protectedAmount) then numeric=widget end
+  if widget.text=='-' then minus=widget end
+ end
+end
+assert(numeric and numeric.shown and minus and minus.shown)
+assert(minus.point and minus.point[1]=='RIGHT' and minus.point[2]==numeric
+       and minus.point[3]=='LEFT', 'minus must follow the animated number')
+assert(received.shown and received._background.alpha==0 and received._border[1].alpha==0,
+       'text rendering made the frame skin visible')
+mgr:SetEditMode(true)
+assert(received._background.alpha>0 and received._border[1].alpha>0,
+       'frame guides should be visible only when moving anchors')
+mgr:SetEditMode(false)
+assert(received._background.alpha==0 and received._border[1].alpha==0)
 local deal=db.frameAnchors.damageDeal
 local style=deal.style
 style.font='TESTFONT'
@@ -166,4 +204,5 @@ assert(mgr._refreshStyleOptions)
 for _,widget in ipairs(all) do
  if widget.scripts and widget.scripts.OnUpdate then widget.scripts.OnUpdate(widget,1.20) end
 end
-print('PASS: 5 anchors, style migration, per-frame rendering, preview, copy/reset/lock and options panels')
+assert(minus.shown==false, 'minus sign was not recycled after animation')
+print('PASS: invisible combat anchors, protected incoming damage with minus, 5 styles and controls')

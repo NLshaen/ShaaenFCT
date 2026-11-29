@@ -151,7 +151,7 @@ function manager:BuildStyleOptions(pane)
  end
  toggle('outline','Outline',-451)
  toggle('backgroundEnabled','Preview background',-597)
- toggle('borderEnabled','Border',-634)
+ toggle('borderEnabled','Preview border',-634)
 
  local colorButtons={textColor={},borderColor={}}
  local function colorSelector(key,title,y)
