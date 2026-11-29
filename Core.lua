@@ -2053,19 +2053,36 @@ local function createWindow()
   overkillPresetPopup:SetFrameLevel(overkillPresetButton:GetFrameLevel()+35)
  end
  colorTexture(overkillPresetPopup,.085,.100,.125,.99)
+ if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.StyleDropdown then
+  _G.ShaaenFCTFrameManager:StyleDropdown(overkillPresetButton,overkillPresetPopup,overkillPresetCaret)
+ end
+ local overkillPresetRows={}
+ local function refreshOverkillPresetRows()
+  local skin=currentUISkin()
+  for _,entry in ipairs(overkillPresetRows) do
+   local chosen=db.overkillAnimationPreset==entry.key
+   local color=chosen and skin.soft or {.90,.92,.95}
+   entry.button.caption:SetTextColor(color[1],color[2],color[3])
+   if entry.button._skinStripe then
+    tintTexture(entry.button._skinStripe,chosen and skin.accent or {.29,.34,.39})
+   end
+  end
+ end
  for index,entry in ipairs({{'arc','ARC'},{'popup','POPUP'},{'float','FLOAT'},{'bounce','BOUNCE'},{'pow','POW'}}) do
   local key,title=entry[1],entry[2]
   local option=button(overkillPresetPopup,title,4,-4-(index-1)*33,491,31,function()
    db.overkillAnimationPreset=key
    overkillPresetPopup:Hide()
    overkillPresetButton.caption:SetText('  '..title)
+   refreshOverkillPresetRows()
   end)
   option.caption:ClearAllPoints()
   option.caption:SetPoint('LEFT',option,'LEFT',13,0)
+  overkillPresetRows[#overkillPresetRows+1]={key=key,button=option}
  end
  overkillPresetButton:SetScript('OnClick',function()
   if overkillPresetPopup:IsShown() then overkillPresetPopup:Hide()
-  else overkillPresetPopup:Show() end
+  else refreshOverkillPresetRows();overkillPresetPopup:Show() end
  end)
  overkillPresetPopup:Hide()
  general:SetScript('OnHide',function() overkillPresetPopup:Hide() end)
@@ -2076,6 +2093,7 @@ local function createWindow()
   petAssistButton:RefreshSwitch(db.petAssist)
   killToggle:RefreshSwitch(db.showKillingBlow)
   overkillPresetButton.caption:SetText('  '..string.upper(db.overkillAnimationPreset or 'arc'))
+  refreshOverkillPresetRows()
  end
  -- FRAME / five independent fixed positions; module handles layout and persistence.
  if _G.ShaaenFCTFrameManager then
@@ -2116,6 +2134,9 @@ local function createWindow()
    popup:SetPoint('TOPRIGHT',selected,'BOTTOMRIGHT',0,-2)
   end
   colorTexture(popup,.105,.125,.16,.99)
+  if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.StyleDropdown then
+   _G.ShaaenFCTFrameManager:StyleDropdown(selected,popup,caret)
+  end
   local search=CreateFrame('EditBox',nil,popup)
   search:SetPoint('TOPLEFT',10,-8);search:SetSize(467,25)
   search:SetPoint('TOPRIGHT',popup,'TOPRIGHT',-22,-8)
@@ -2151,7 +2172,7 @@ local function createWindow()
       end
       row:Show();row.fontEntry=nil
       row.caption:SetText('  '..entry.group)
-      row.caption:SetTextColor(1,.66,.37)
+      do local soft=currentUISkin().soft;row.caption:SetTextColor(soft[1],soft[2],soft[3]) end
       row:SetScript('OnClick',function() end)
       lastGroup=entry.group
      end
@@ -2164,7 +2185,7 @@ local function createWindow()
      end
      row:Show();row.fontEntry=entry
      row.caption:SetText(entry.name..(entry.available and '' or '   [NOT INSTALLED]'))
-     if db[key]==entry.name then row.caption:SetTextColor(1,.78,.47)
+     if db[key]==entry.name then local soft=currentUISkin().soft;row.caption:SetTextColor(soft[1],soft[2],soft[3])
      elseif entry.available then row.caption:SetTextColor(.90,.92,.95)
      else row.caption:SetTextColor(.51,.55,.61) end
      row:SetScript('OnClick',function(self)
@@ -2496,6 +2517,7 @@ local function createWindow()
    trigger.caption:SetJustifyH('LEFT')
    local arrow=trigger:CreateFontString(nil,'OVERLAY','GameFontNormalSmall')
    arrow:SetPoint('RIGHT',trigger,'RIGHT',-10,0)
+   trackUI(arrow,15)
    arrow:SetText('▼')
    local popup=CreateFrame('Frame',nil,w)
    popup:SetFrameStrata('TOOLTIP')
@@ -2503,6 +2525,9 @@ local function createWindow()
    popup:SetPoint('BOTTOMLEFT',trigger,'TOPLEFT',0,3)
    popup:SetPoint('BOTTOMRIGHT',trigger,'TOPRIGHT',0,3)
    colorTexture(popup,.105,.125,.16,.99)
+   if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.StyleDropdown then
+    _G.ShaaenFCTFrameManager:StyleDropdown(trigger,popup,arrow)
+   end
    local optionButtons={}
    for i,key in ipairs(options) do
     local row=button(popup,string.upper(key),8,-8-(i-1)*25,220,24,function()
@@ -2510,7 +2535,18 @@ local function createWindow()
      if animationPreview then animationPreview:Refresh(true) end
     end)
     row:SetPoint('TOPRIGHT',popup,'TOPRIGHT',-8,-8-(i-1)*25)
-    optionButtons[#optionButtons+1]=row
+    optionButtons[#optionButtons+1]={button=row,key=key}
+   end
+   local function refreshMenuColors()
+    local skin=currentUISkin()
+    for _,entry in ipairs(optionButtons) do
+     local chosen=db[field]==entry.key
+     local color=chosen and skin.soft or {.90,.92,.95}
+     entry.button.caption:SetTextColor(color[1],color[2],color[3])
+     if entry.button._skinStripe then
+      tintTexture(entry.button._skinStripe,chosen and skin.accent or {.29,.34,.39})
+     end
+    end
    end
    popup:Hide()
    trigger:SetScript('OnClick',function()
@@ -2518,7 +2554,7 @@ local function createWindow()
     for _,entries in pairs(directionMenus) do
      for _,item in pairs(entries) do item.popup:Hide() end
     end
-    if not visible then popup:Show() end
+    if not visible then refreshMenuColors();popup:Show() end
    end)
    addResponsive(function(extra)
     local shift=extra/2

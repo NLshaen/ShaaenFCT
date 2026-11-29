@@ -108,6 +108,9 @@ function manager:BuildStyleOptions(pane)
    local c=manager:Setting(manager:SelectedId())
    if c then c.animationPreset=key;manager:Refresh() end
    presetPopup:Hide()
+  end,function()
+   local c=manager:Setting(manager:SelectedId())
+   return c and c.animationPreset==key
   end)
   item:SetPoint('TOPLEFT',presetPopup,'TOPLEFT',8,-6-(i-1)*30)
  end

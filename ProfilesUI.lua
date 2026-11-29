@@ -129,7 +129,7 @@ function service:BuildOptions(pane,skin,afterLoad,styleFont)
  -- The selected profile is a proper dropdown, not Previous / Next buttons.
  -- A small wheel-scrollable menu supports all 30 saved profiles without
  -- extending the settings window or obscuring controls when closed.
- local pick=button('Choose saved profile  ▼',220,-358,485,function() end)
+ local pick=button('Choose saved profile',220,-358,485,function() end)
  -- Reuse the existing, font-initialized caption from the shared button UI.
  dropdownText=pick._text
  dropdownText:ClearAllPoints();dropdownText:SetPoint('LEFT',pick,'LEFT',13,0)
@@ -148,6 +148,9 @@ function service:BuildOptions(pane,skin,afterLoad,styleFont)
  end
  local menuBG=dropdownMenu:CreateTexture(nil,'BACKGROUND');menuBG:SetAllPoints()
  fill(menuBG,currentSkin().sidebar,.99)
+ if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.StyleDropdown then
+  _G.ShaaenFCTFrameManager:StyleDropdown(pick,dropdownMenu,dropdownArrow)
+ end
  local rows={}
  local offset=0
  for i=1,6 do
