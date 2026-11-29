@@ -1104,6 +1104,8 @@ local function showXPUpdate()
  end
  if gained<=0 or gained>100000000 then return end
  if not db or not db.enabled or db.damageSource~='coverage' then return end
+ local fm=_G.ShaaenFCTFrameManager
+ if fm and fm.IsExtraVisible and not fm:IsExtraVisible('xp') then return end
  local anchor=playerDisplay and playerDisplay:Attach('xp')
  if not anchor then anchor=playerHealAnchor() end
  local ok,shown=pcall(startNumber,anchor,'+'..math.floor(gained+.5)..' XP',false,false,false,nil,true,nil,nil,nil,true)

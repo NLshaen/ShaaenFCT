@@ -25,9 +25,11 @@ end
 local function readable(value)
  return canInspect(value) and type(value)=='string' and value~=''
 end
-local function emit(id,value)
+local function emit(id,value,category)
  local manager=active(id)
  if not manager then return false end
+ if id=='extra' and category and manager.IsExtraVisible
+     and not manager:IsExtraVisible(category) then return false end
  -- Secret combat values only pass into FontString:SetText; they are not parsed.
  local ok,shown=pcall(manager.ShowText,manager,id,value,false)
  return ok and shown==true
@@ -97,12 +99,12 @@ local function onEvent(_,event,...)
  elseif event=='CHAT_MSG_COMBAT_FACTION_CHANGE' then
   -- Text is localized by Blizzard; never assume the reputation language.
   local line=...
-  if readable(line) then emit('extra',line) end
+  if readable(line) then emit('extra',line,'reputation') end
  elseif event=='PLAYER_MONEY' then
   local current=money()
   if current then
    if lastMoney~=nil and current~=lastMoney then
-    emit('extra',formatMoney(current-lastMoney))
+    emit('extra',formatMoney(current-lastMoney),'money')
    end
    lastMoney=current
   end
@@ -110,7 +112,7 @@ local function onEvent(_,event,...)
   -- Legacy fallback: do not duplicate PLAYER_MONEY on clients with GetMoney.
   if type(GetMoney)~='function' then
    local line=...
-   if readable(line) then emit('extra',line) end
+   if readable(line) then emit('extra',line,'money') end
   end
  end
 end
