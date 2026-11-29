@@ -100,12 +100,12 @@ function service:BuildOptions(pane,skin,afterLoad,styleFont)
     item.label:SetTextColor(c[1],c[2],c[3]) end
   end
  end
- button('SAVE CURRENT',220,-280,158,function()
+ local saveButton=button('SAVE CURRENT',220,-280,158,function()
   local key=name:GetText()
   local ok,msg=service:Save(key);notice(msg,not ok)
   if ok then selected=key:match('^%s*(.-)%s*$');refresh() end
  end)
- button('LOAD + RELOAD',388,-280,158,function()
+ local loadButton=button('LOAD + RELOAD',388,-280,158,function()
   local ok,msg=service:Load(selected)
   notice(msg,not ok)
   if not ok then return end
@@ -115,7 +115,7 @@ function service:BuildOptions(pane,skin,afterLoad,styleFont)
   if type(ReloadUI)=='function' then ReloadUI()
   else notice('Loaded. Type /reload to refresh all settings controls.') end
  end)
- button('DELETE PROFILE',556,-280,149,function()
+ local deleteButton=button('DELETE PROFILE',556,-280,149,function()
   if not selected then notice('Select a profile first.',true);return end
   if deleteConfirm~=selected then
    deleteConfirm=selected
@@ -193,7 +193,7 @@ function service:BuildOptions(pane,skin,afterLoad,styleFont)
  end)
  pane:SetScript('OnHide',function() dropdownMenu:Hide() end)
  dropdownMenu:Hide()
- label('SHARE CODE   /   CTRL+C TO COPY  ·  CTRL+V TO PASTE',12,220,-438,true)
+ local shareLabel=label('SHARE CODE   /   CTRL+C TO COPY  ·  CTRL+V TO PASTE',12,220,-438,true)
  local scroll=CreateFrame('ScrollFrame',nil,pane,'UIPanelScrollFrameTemplate')
  scroll:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-457);scroll:SetSize(472,162)
  local input=CreateFrame('EditBox',nil,scroll)
@@ -211,27 +211,70 @@ function service:BuildOptions(pane,skin,afterLoad,styleFont)
  input:SetScript('OnTextChanged',function(self)
   if self.GetStringHeight then
    local ok,h=pcall(self.GetStringHeight,self)
-   if ok and type(h)=='number' then self:SetHeight(math.max(160,h+30)) end
+   if ok and type(h)=='number' then
+    local viewport=(scroll.GetHeight and scroll:GetHeight()) or 162
+    self:SetHeight(math.max(160,viewport-2,h+30))
+   end
   end
  end)
- button('EXPORT ACTIVE',220,-642,155,function()
+ local exportActive=button('EXPORT ACTIVE',220,-642,155,function()
   local str,err=service:Export()
   if str then input:SetText(str);input:SetFocus();input:HighlightText();notice('Active profile exported: press Ctrl+C to copy.')
   else notice(err,true) end
  end)
- button('EXPORT SELECTED',385,-642,155,function()
+ local exportSelected=button('EXPORT SELECTED',385,-642,155,function()
   if not selected then notice('Select a saved profile first.',true);return end
   local str,err=service:Export(selected)
   if str then input:SetText(str);input:SetFocus();input:HighlightText();notice('Saved profile exported: press Ctrl+C to copy.')
   else notice(err,true) end
  end)
- button('IMPORT TEXT',550,-642,155,function()
+ local importButton=button('IMPORT TEXT',550,-642,155,function()
   local ok,msg=service:Import(input:GetText(),name:GetText());notice(msg,not ok)
   if ok then selected=name:GetText():match('^%s*(.-)%s*$');refresh() end
  end)
- label('Import only saves the profile. Choose LOAD + RELOAD to apply it.',11,220,-685)
+ local importHint=label('Import only saves the profile. Choose LOAD + RELOAD to apply it.',11,220,-685)
  -- Only SAVE & SHARE belongs to PROFILE. Graphic theme editing lives
  -- exclusively in Settings > Style; saved profiles still capture that setting.
+ -- Stretch form controls and make the copy/paste area taller when the user
+ -- resizes the addon.  Keep the three actions on one row, the footer visible,
+ -- and all dropdown entries fully inside their corresponding popup.
+ function self:RelayoutOptions(width,height)
+  local extraW=math.max(0,(width or 755)-755)
+  local extraH=math.max(0,(height or 760)-760)
+  local fullWidth=485+extraW
+  local function place(widget,x,y,w)
+   widget:ClearAllPoints()
+   widget:SetPoint('TOPLEFT',contentParent,'TOPLEFT',x,y)
+   if w then widget:SetWidth(w) end
+  end
+  place(name,220,-239,fullWidth)
+  place(pick,220,-358,fullWidth)
+  dropdownMenu:SetWidth(fullWidth)
+  for _,item in ipairs(rows) do item.button:SetWidth(fullWidth-10) end
+  status:SetWidth(fullWidth)
+  local grow=extraW/3
+  place(saveButton,220,-280,158+grow)
+  place(loadButton,388+grow,-280,158+grow)
+  place(deleteButton,556+grow*2,-280,149+grow)
+  -- Increasing the text viewport instead of the entire page scale keeps
+  -- multiline imports readable at 755x760 and 1100x940 alike.
+  local expanded=extraH*.70
+  place(shareLabel,220,-438)
+  place(scroll,220,-457,472+extraW)
+  scroll:SetHeight(162+expanded)
+  input:SetWidth(449+extraW)
+  local needed=160+expanded
+  if input.GetStringHeight then
+   local ok,h=pcall(input.GetStringHeight,input)
+   if ok and type(h)=='number' then needed=math.max(needed,h+30) end
+  end
+  input:SetHeight(needed)
+  place(exportActive,220,-642-expanded,155+grow)
+  place(exportSelected,385+grow,-642-expanded,155+grow)
+  place(importButton,550+grow*2,-642-expanded,155+grow)
+  place(importHint,220,-685-expanded)
+  importHint:SetWidth(fullWidth)
+ end
  local function fullRefresh()
   refresh()
   if styleFont then

@@ -1741,8 +1741,18 @@ local function createWindow()
  local responsiveLayouts={}
  local function addResponsive(fn) responsiveLayouts[#responsiveLayouts+1]=fn end
  local function layoutTabs()
-  local extra=math.max(0,(w:GetWidth() or minWidth)-minWidth)
-  for _,fn in ipairs(responsiveLayouts) do fn(extra) end
+  local width=w:GetWidth() or minWidth
+  local height=w:GetHeight() or minHeight
+  local extra=math.max(0,width-minWidth)
+  for _,fn in ipairs(responsiveLayouts) do fn(extra,height) end
+  -- Independent panels own their sub-tabs and live controls. Reflow on every
+  -- window resize, not only on the first tab opening.
+  if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.RelayoutOptions then
+   _G.ShaaenFCTFrameManager:RelayoutOptions(width,height)
+  end
+  if _G.ShaaenFCTProfiles and _G.ShaaenFCTProfiles.RelayoutOptions then
+   _G.ShaaenFCTProfiles:RelayoutOptions(width,height)
+  end
  end
  w:SetScript('OnSizeChanged',function() layoutTabs() end)
  local windowBG=colorTexture(w,.067,.078,.094,.99)
@@ -2043,6 +2053,7 @@ local function createWindow()
  local overkillPresetPopup=CreateFrame('Frame',nil,general)
  overkillPresetPopup:SetSize(499,173)
  overkillPresetPopup:SetPoint('BOTTOMLEFT',overkillPresetButton,'TOPLEFT',0,4)
+ overkillPresetPopup:SetPoint('BOTTOMRIGHT',overkillPresetButton,'TOPRIGHT',0,4)
  if overkillPresetPopup.SetFrameLevel and overkillPresetButton.GetFrameLevel then
   overkillPresetPopup:SetFrameLevel(overkillPresetButton:GetFrameLevel()+35)
  end
@@ -2070,6 +2081,7 @@ local function createWindow()
    overkillPresetButton.caption:SetText('  '..title)
    refreshOverkillPresetRows()
   end)
+  option:SetPoint('TOPRIGHT',overkillPresetPopup,'TOPRIGHT',-4,-4-(index-1)*33)
   option.caption:ClearAllPoints()
   option.caption:SetPoint('LEFT',option,'LEFT',13,0)
   overkillPresetRows[#overkillPresetRows+1]={key=key,button=option}
@@ -2246,8 +2258,12 @@ local function createWindow()
   setFont(normalPreview,22,db.font)
   setFont(critPreview,26,db.critFont)
  end
- label(typeface,'WHITE  /  NORMAL',220,-637,10,.67,.72,.78)
- label(typeface,'YELLOW  /  CRITICAL',481,-637,10,.67,.72,.78)
+ local normalFontLegend=label(typeface,'WHITE  /  NORMAL',220,-637,10,.67,.72,.78)
+ local critFontLegend=label(typeface,'YELLOW  /  CRITICAL',481,-637,10,.67,.72,.78)
+ addResponsive(function(extra)
+  critPreview:ClearAllPoints();critPreview:SetPoint('TOPLEFT',typeface,'TOPLEFT',481+extra/2,-606)
+  critFontLegend:ClearAllPoints();critFontLegend:SetPoint('TOPLEFT',typeface,'TOPLEFT',481+extra/2,-637)
+ end)
  label(typeface,'Custom fonts: Fonts/CustomFonts.lua  /  LibSharedMedia packs supported.',220,-665,10,.61,.65,.71)
  refreshFonts=function()
   for _,redraw in pairs(fontSelectors) do redraw() end

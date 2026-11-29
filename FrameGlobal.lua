@@ -53,6 +53,7 @@ function manager:BuildGlobalOptions(pane)
  -- A real dropdown replaces the old click-to-cycle selector.
  local choose=button(pane,'CHOOSE SOURCE',219,-396,220,35,function() end)
  local sourcePopup=CreateFrame('Frame',nil,pane)
+ local sourceItems={}
  sourcePopup:SetFrameStrata('TOOLTIP')
  sourcePopup:SetSize(220,177)
  sourcePopup:SetPoint('BOTTOMLEFT',choose,'TOPLEFT',0,3)
@@ -62,29 +63,57 @@ function manager:BuildGlobalOptions(pane)
    manager:Select(def.key)
    sourcePopup:Hide()
   end,function() return manager:SelectedId()==def.key end)
+  sourceItems[#sourceItems+1]=item
  end
  choose:SetScript('OnClick',function()
   if sourcePopup:IsShown() then sourcePopup:Hide() else sourcePopup:Show() end
  end)
  sourcePopup:Hide()
  pane:SetScript('OnHide',function() sourcePopup:Hide() end)
- button(pane,'COPY SELECTED STYLE TO ALL',451,-396,256,35,function()
+ local copy=button(pane,'COPY SELECTED STYLE TO ALL',451,-396,256,35,function()
   manager:CopyStyleToAll(manager:SelectedId())
  end)
- button(pane,'PREVIEW ALL FRAMES',219,-451,239,41,function()
+ local previewAll=button(pane,'PREVIEW ALL FRAMES',219,-451,239,41,function()
   if manager.PreviewAll then manager:PreviewAll() end
  end,function() return true end)
- button(pane,'RESET ALL FRAME STYLES',472,-451,235,41,function()
+ local resetAll=button(pane,'RESET ALL FRAME STYLES',472,-451,235,41,function()
   manager:ResetAllStyles()
  end)
- button(pane,'LOCK ALL FRAMES',219,-513,239,41,function() manager:LockAll(true) end)
- button(pane,'UNLOCK ALL FRAMES',472,-513,235,41,function() manager:LockAll(false) end)
+ local lockAll=button(pane,'LOCK ALL FRAMES',219,-513,239,41,function() manager:LockAll(true) end)
+ local unlockAll=button(pane,'UNLOCK ALL FRAMES',472,-513,235,41,function() manager:LockAll(false) end)
  local help=caption(pane,'COPY TO ALL transfers only visual styles; positions and visibility stay unchanged.',12)
  help:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-590)
  local help2=caption(pane,'RESET ALL STYLES keeps the individual X/Y positions, scales and enable state.',12)
  help2:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-620)
  local help3=caption(pane,'While FRAME is open, unlocked anchors can be moved directly on screen.',12)
  help3:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-650)
+ self._relayoutGlobalOptions=function(width,height)
+  local extraW=math.max(0,(width or 755)-755)
+  local extraH=math.max(0,(height or 760)-760)
+  local half=(488+extraW-14)/2
+  local right=219+half+14
+  local function move(b,x,y,w)
+   b:ClearAllPoints()
+   b:SetPoint('TOPLEFT',pane,'TOPLEFT',x,y)
+   if w then b:SetWidth(w) end
+  end
+  -- Both columns get exactly half the available width; the dropdown popup
+  -- follows its trigger and does not retain its old fixed 220px size.
+  move(choose,219,-396-extraH*.08,half)
+  move(copy,right,-396-extraH*.08,half)
+  sourcePopup:SetWidth(half)
+  for _,b in ipairs(sourceItems) do b:SetWidth(half-12) end
+  move(label,221,-362-extraH*.04)
+  move(previewAll,219,-451-extraH*.18,half)
+  move(resetAll,right,-451-extraH*.18,half)
+  move(lockAll,219,-513-extraH*.29,half)
+  move(unlockAll,right,-513-extraH*.29,half)
+  move(help,220,-590-extraH*.36)
+  move(help2,220,-620-extraH*.36)
+  move(help3,220,-650-extraH*.36)
+  local usable=math.max(200,500+extraW)
+  help:SetWidth(usable);help2:SetWidth(usable);help3:SetWidth(usable)
+ end
  self._refreshGlobalOptions=function()
   label:SetText('SOURCE STYLE: '..sourceName())
  end

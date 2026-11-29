@@ -498,6 +498,8 @@ function manager:BuildOptions(pane)
  if self.StyleSlider then self:StyleSlider(accentRule,true) end
  local anchors=CreateFrame('Frame',nil,outer)
  anchors:SetAllPoints(outer)
+ local frameLayoutRows={}
+ local frameTabButtons={}
  pane=anchors
  for i,def in ipairs(definitions) do
   local y=-270-(i-1)*45
@@ -520,6 +522,7 @@ function manager:BuildOptions(pane)
   local reset=button(pane,'RESET',69,34,function() manager:Reset(def.key) end)
   reset:SetPoint('LEFT',lock,'RIGHT',5,0)
   rows[def.key]={select=row,show=show,lock=lock,reset=reset}
+  frameLayoutRows[i]=row
  end
  local selectedText=text(pane,'SELECTED: DAMAGE DEAL FRAME',13,1,.72,.42)
  if self.StyleText then self:StyleText(selectedText,'accent',13) end
@@ -634,7 +637,52 @@ function manager:BuildOptions(pane)
    if self._refreshGlobalOptions then self._refreshGlobalOptions() end
   end,function() return mode==item[1] end)
   b:SetPoint('TOPLEFT',outer,'TOPLEFT',219+(i-1)*155,-221)
+  frameTabButtons[i]=b
   if b.SetFrameLevel and outer.GetFrameLevel then b:SetFrameLevel(outer:GetFrameLevel()+32) end
+ end
+ -- Stretch every FRAME sub-tab and its anchor controls with the settings
+ -- window.  Absolute base coordinates describe the minimum 755x760 layout;
+ -- additional room is shared without placing controls over the bottom bar.
+ self._relayoutAnchors=function(width,height)
+  local extraW=math.max(0,(width or 755)-755)
+  local extraH=math.max(0,(height or 760)-760)
+  local rowStep=45+extraH*.075
+  for i,row in ipairs(frameLayoutRows) do
+   row:ClearAllPoints()
+   row:SetPoint('TOPLEFT',anchors,'TOPLEFT',219,-270-(i-1)*rowStep)
+   row:SetWidth(242+extraW)
+  end
+  local shift=extraH*.30
+  local function move(item,x,y)
+   item:ClearAllPoints()
+   item:SetPoint('TOPLEFT',anchors,'TOPLEFT',x,y-shift)
+  end
+  move(selectedText,220,-505)
+  for _,entry in ipairs({{'x',-533},{'y',-566},{'scale',-599}}) do
+   local key,y=entry[1],entry[2]
+   move(labels[key],220,y)
+   numbers[key]:ClearAllPoints()
+   numbers[key]:SetPoint('TOPRIGHT',anchors,'TOPRIGHT',-39,y-shift)
+   local bar=controls[key]
+   bar:ClearAllPoints()
+   bar:SetPoint('TOPLEFT',anchors,'TOPLEFT',385,y-2-shift)
+   bar:SetPoint('TOPRIGHT',anchors,'TOPRIGHT',-110,y-2-shift)
+  end
+  move(check,220,-630)
+  move(hint,411,-636)
+  hint:SetWidth(math.max(180,295+extraW))
+  move(all,220,-665)
+  for i,b in ipairs(frameTabButtons) do
+   local tabWidth=(500+extraW-24)/3
+   b:ClearAllPoints()
+   b:SetPoint('TOPLEFT',outer,'TOPLEFT',219+(i-1)*(tabWidth+12),-221)
+   b:SetWidth(tabWidth)
+  end
+ end
+ function self:RelayoutOptions(width,height)
+  if self._relayoutAnchors then self._relayoutAnchors(width,height) end
+  if self._relayoutStyleOptions then self._relayoutStyleOptions(width,height) end
+  if self._relayoutGlobalOptions then self._relayoutGlobalOptions(width,height) end
  end
  self:Refresh()
 end
