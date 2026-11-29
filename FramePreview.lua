@@ -6,7 +6,7 @@ if not manager then return end
 local samples={
  damageDeal={text='12840',critical=true},
  healingReceived={text='+5678',critical=false},
- damageReceived={text='-2350',critical=false},
+ damageReceived={text='2350',critical=false},
  ability={text='OVERPOWER!',critical=false},
  extra={text='+120 XP',critical=false},
 }

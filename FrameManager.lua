@@ -323,13 +323,34 @@ function manager:ShowText(id,value,critical,preview)
  local okFont=pcall(label.SetFont,label,self:FontFor(style.font),math.floor(style.fontSize*(critical and 1.28 or 1)+.5),style.outline and 'OUTLINE' or '')
  if not okFont then label:SetFont('Fonts\\ARIALN.TTF',style.fontSize,'OUTLINE') end
  label:SetTextColor(style.textColor[1],style.textColor[2],style.textColor[3])
+ -- Preserve protected combat numbers exactly as supplied by UNIT_COMBAT.
+ -- In particular, do not concatenate, format or compare secret damage values.
  local ok=pcall(label.SetText,label,value)
- if not ok then label:Hide();return false end
+ if not ok then
+  label:Hide();label:SetParent(UIParent);textPool[#textPool+1]=label
+  return false
+ end
  local dx=math.random(-24,24)
  label:SetPoint('CENTER',frame,'CENTER',dx,0)
  label:SetAlpha(style.opacity);label:Show()
- animations[#animations+1]={fs=label,at=0,parent=frame,x=dx,id=id,critical=critical}
- -- Unhide the host frame only for the numeric text; editor graphics stay invisible.
+ local minus
+ if id=='damageReceived' then
+  -- Use an independent FontString for '-' because WoW Forever may pass a
+  -- secret amount whose string representation is not accessible to Lua.
+  -- Anchoring to the numeric text makes the sign follow the float animation.
+  minus=table.remove(signPool)
+  if not minus then minus=frame:CreateFontString(nil,'OVERLAY') end
+  minus:SetParent(frame);minus:ClearAllPoints()
+  local fontSize=math.floor(style.fontSize*(critical and 1.28 or 1)+.5)
+  local fontOK=pcall(minus.SetFont,minus,self:FontFor(style.font),fontSize,style.outline and 'OUTLINE' or '')
+  if not fontOK then minus:SetFont('Fonts\\ARIALN.TTF',fontSize,'OUTLINE') end
+  minus:SetText('-')
+  minus:SetTextColor(style.textColor[1],style.textColor[2],style.textColor[3])
+  minus:SetPoint('RIGHT',label,'LEFT',-2,0)
+  minus:SetAlpha(style.opacity);minus:Show()
+ end
+ animations[#animations+1]={fs=label,sign=minus,at=0,parent=frame,x=dx,id=id,critical=critical}
+ -- Parent anchor must be shown to render its children, but has no visible skin.
  frame:Show()
  return true
 end
@@ -338,8 +359,12 @@ ticker:SetScript('OnUpdate',function(_,elapsed)
  for i=#animations,1,-1 do
   local a=animations[i];a.at=a.at+elapsed
   if a.at>=1.15 then
-   a.fs:Hide();a.fs:SetParent(UIParent)
+   a.fs:Hide();a.fs:ClearAllPoints();a.fs:SetParent(UIParent)
    textPool[#textPool+1]=a.fs
+   if a.sign then
+    a.sign:Hide();a.sign:ClearAllPoints();a.sign:SetParent(UIParent)
+    signPool[#signPool+1]=a.sign
+   end
    table.remove(animations,i)
   else
    local p=a.at/1.15
@@ -347,7 +372,9 @@ ticker:SetScript('OnUpdate',function(_,elapsed)
    a.fs:SetPoint('CENTER',a.parent,'CENTER',a.x,12+68*p)
    local c=manager:Setting(a.id)
    local opacity=(c and c.style and c.style.opacity) or 1
-   a.fs:SetAlpha((p<.62 and 1 or (1-p)/.38)*opacity)
+   local alpha=(p<.62 and 1 or (1-p)/.38)*opacity
+   a.fs:SetAlpha(alpha)
+   if a.sign then a.sign:SetAlpha(alpha) end
   end
  end
  if not editing then
