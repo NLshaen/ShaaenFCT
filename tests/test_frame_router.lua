@@ -141,4 +141,34 @@ issecretvalue=nil
 C_CombatText.GetCurrentEventInfo=function()return secret,12345 end
 fire('COMBAT_TEXT_UPDATE','DAMAGE',12345)
 assert(#outputs==count,'canaccessvalue must also protect the fallback')
-print('PASS frame router: native proc events, dedup, reputation, money, protected event type/spell/wallet')
+-- EXTRA's three switches must hide only their own event types. Money's
+-- baseline still advances while hidden, preventing an accumulated payout.
+local extra=db.frameAnchors.extra.style
+assert(extra.viewXPText==true and extra.viewMoneyText==true and extra.viewReputationText==true)
+local before=#outputs
+extra.viewMoneyText=false;extra.viewReputationText=false
+wallet=7500;fire('PLAYER_MONEY')
+fire('CHAT_MSG_COMBAT_FACTION_CHANGE','Reputation increased with Stormwind.')
+assert(#outputs==before,'hidden money/reputation still rendered')
+assert(fm:IsExtraVisible('xp') and not fm:IsExtraVisible('money')
+       and not fm:IsExtraVisible('reputation'))
+extra.viewMoneyText=true
+wallet=7515;fire('PLAYER_MONEY')
+assert(#outputs==before+1 and outputs[#outputs].value=='+15c',
+       'money switch ON must show only the latest difference')
+extra.viewReputationText=true
+fire('CHAT_MSG_COMBAT_FACTION_CHANGE','Reputation increased with Stormwind.')
+assert(#outputs==before+2 and outputs[#outputs].id=='extra',
+       'reputation switch ON did not restore events')
+extra.viewXPText=false
+assert(not fm:IsExtraVisible('xp') and fm:IsExtraVisible('money')
+       and fm:IsExtraVisible('reputation'),'XP toggle affected other channels')
+-- The CHAT_MSG_MONEY-only client fallback obeys the same Money switch.
+GetMoney=nil
+extra.viewMoneyText=false
+fire('CHAT_MSG_MONEY','Received 50 silver.')
+assert(#outputs==before+2,'legacy money fallback ignored OFF')
+extra.viewMoneyText=true
+fire('CHAT_MSG_MONEY','Received 50 silver.')
+assert(#outputs==before+3,'legacy money fallback ignored ON')
+print('PASS frame router: native proc events, dedup, reputation, money, protected event type/spell/wallet and EXTRA switches')

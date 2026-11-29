@@ -276,7 +276,7 @@ mgr:SetEditMode(true)
 -- size/scale value, and must never affect gameplay text or saved dimensions.
 local guideButton=nil
 for _,w in ipairs(all) do
- if w.kind=='Button' and w.label and w.label.text=='CHECK FRAME: ON' then
+ if w.kind=='Button' and rawget(w,'label') and w.label.text=='CHECK FRAME' then
   guideButton=w;break
  end
 end
@@ -287,7 +287,8 @@ assert(mgr:AreGuidesVisible() and received._border[1].alpha>0)
 local widthBefore=db.frameAnchors.damageReceived.style.width
 local scaleBefore=db.frameAnchors.damageReceived.scale
 guideButton.scripts.OnClick(guideButton)
-assert(not mgr:AreGuidesVisible() and guideButton.label.text=='CHECK FRAME: OFF')
+assert(not mgr:AreGuidesVisible() and guideButton.label.text=='CHECK FRAME' and
+       guideButton._frameToggleSkin.state.text=='OFF')
 assert(received._border[1].alpha==0 and received._background.alpha==0,
  'CHECK FRAME OFF did not hide editor guides')
 assert(db.frameAnchors.damageReceived.style.width==widthBefore and
@@ -296,7 +297,7 @@ assert(db.frameAnchors.damageReceived.style.width==widthBefore and
 assert(mgr:ShowText('damageReceived',237,false),
  'CHECK FRAME must not disable or affect combat text')
 guideButton.scripts.OnClick(guideButton)
-assert(mgr:AreGuidesVisible() and guideButton.label.text=='CHECK FRAME: ON')
+assert(mgr:AreGuidesVisible() and guideButton._frameToggleSkin.state.text=='ON')
 assert(received._border[1].alpha>0,'CHECK FRAME ON did not show editor guides')
 mgr:Select('ability')
 assert(mgr:SelectedId()=='ability')
@@ -630,4 +631,44 @@ assert(math.abs(sample._frameDropdownSkin.popupBG.texture[1]-.070)<.001,
 assert(math.abs(themedPicker.base._color.texture[1]-.057)<.001,
        'switching Settings > Style did not refresh picker chrome')
 
-print('PASS: invisible combat anchors, protected incoming damage with minus, 5 styles and controls')
+-- FRAME > ANCHORS uses the same graphic switches as General, with a
+-- white knob and the live theme accent. A second click restores the state.
+assert(guideButton._frameToggleSkin and guideButton._frameToggleSkin.track)
+assert(guideButton._frameToggleSkin.trackBG.texture[1]==emerald.accent[1])
+local anchorSwitch
+for _,w in ipairs(all) do
+ if w.kind=='Button' and rawget(w,'label') and rawget(w,'_frameToggleSkin')
+    and w.label.text=='OFF' then anchorSwitch=w;break end
+end
+assert(anchorSwitch and anchorSwitch._frameToggleSkin,
+       'ANCHORS enable/disable switches must have real slider chrome')
+-- EXTRA STYLE provides independently switchable XP, Money and Reputation.
+frameSubtab('STYLE')
+mgr:Select('extra')
+local extraStyle=db.frameAnchors.extra.style
+assert(extraStyle.viewXPText==true and extraStyle.viewMoneyText==true
+       and extraStyle.viewReputationText==true,
+       'existing installations must enable all EXTRA sources by default')
+assert(scroll.range()>=95,'Extra toggles must be reachable in the scroll area')
+local found={}
+for _,w in ipairs(all) do
+ if w.kind=='Button' and rawget(w,'_frameToggleSkin') and rawget(w,'_text') then
+  for _,key in ipairs({'VIEW XP TEXT','VIEW MONEY TEXT','VIEW REPUTATION TEXT'}) do
+   if w._text.text==key then found[key]=w end
+  end
+ end
+end
+assert(found['VIEW XP TEXT'] and found['VIEW MONEY TEXT'] and found['VIEW REPUTATION TEXT'],
+       'EXTRA toggle rows missing')
+local xp=found['VIEW XP TEXT']
+assert(xp._frameToggleSkin.state.text=='ON' and xp.shown,
+       'EXTRA XP switch ON presentation missing')
+xp.scripts.OnClick(xp)
+assert(extraStyle.viewXPText==false and xp._frameToggleSkin.state.text=='OFF',
+       'Extra XP toggle did not disable output independently')
+assert(extraStyle.viewMoneyText==true and extraStyle.viewReputationText==true)
+xp.scripts.OnClick(xp)
+assert(extraStyle.viewXPText==true)
+mgr:Select('damageDeal')
+assert(xp.shown==false,'EXTRA-only switches leaked into another frame style')
+print('PASS: invisible combat anchors, protected incoming damage with minus, 5 styles and EXTRA graphic controls')

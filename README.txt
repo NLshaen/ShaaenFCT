@@ -628,3 +628,11 @@ v0.7.48 LOCAL (no push): FRAME options and footer layout.
 - STYLE keeps its dynamic normal/critical text preview and Preview Current.
 - GLOBAL source dropdown opens below the control, inside the safe options area.
 - No GitHub push, tag, or release was created.
+
+v0.7.48 LOCAL (no push): UI header version and EXTRA channel filtering.
+- Addon version moved below SHAAEN FCT / FLOATING COMBAT TEXT.
+- FRAME > ANCHORS: enable and CHECK FRAME use General-style graphical ON/OFF switches.
+- FRAME > STYLE > EXTRA: independent VIEW XP TEXT, VIEW MONEY TEXT,
+  VIEW REPUTATION TEXT switches (ON by default). The settings filter ShaaenFCT
+  output, are preserved in profiles, and are independent of Blizzard FCT CVars.
+- EXTRA controls scroll within the panel without covering Reload UI / Close.

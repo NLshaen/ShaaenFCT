@@ -334,3 +334,13 @@ editor switch. No GitHub push, tag or release.
 - The normal/critical live preview and its PREVIEW CURRENT / RESET STYLE
   buttons remain available by scrolling, with their typography untouched.
 - This is local only: no GitHub push, tag or release was created.
+
+## Header version, ANCHORS switches and EXTRA filters (v0.7.48 local)
+
+- The addon's live `Version` metadata is now shown beneath **SHAAEN FCT / FLOATING COMBAT TEXT** at the top-left of the configuration window; the sidebar keeps only WoW client information.
+- Settings > FRAME > ANCHORS uses the same themed, sliding ON/OFF graphics as Settings > General for each channel and for CHECK FRAME. The controls still work exactly as before, including editor-only guides.
+- Settings > FRAME > STYLE > EXTRA exposes independent **VIEW XP TEXT**, **VIEW MONEY TEXT** and **VIEW REPUTATION TEXT** switches. All three are ON by default to preserve existing installations.
+- EXTRA visibility is applied to actual XP updates, money deltas, and Blizzard reputation messages. Money changes continue to update the baseline even when hidden, so re-enabling the switch does not replay old income.
+- The three choices persist in SavedVariables and travel with exported/imported profiles. Their controls live inside FRAME's scrollable options area, safely above the fixed Reload UI and Close bar.
+- WoW Forever may keep some native texts outside addon control. These switches filter ShaaenFCT's own output; they do not claim to disable every possible Blizzard-origin text.
+- Mocked Lua regression tests and ZIP integrity checks are included. No GitHub push, tag, or release.

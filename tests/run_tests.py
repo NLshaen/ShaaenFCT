@@ -130,4 +130,13 @@ assert 'function self:RelayoutOptions(width,height)' in (root/'ProfilesUI.lua').
 assert 'self._relayoutGlobalOptions=function(width,height)' in (root/'FrameGlobal.lua').read_text()
 assert 'FrameManager:RelayoutOptions(width,height)' in core
 assert 'Profiles:RelayoutOptions(width,height)' in core
-print('Responsive panels, native previews, PROFILE, and shared UI controls PASS')
+assert "local addonTitleVersion=label(w,'v'..addonVersion(),64,-55,10" in core
+assert "addonTitleVersion:SetText('v'..addonVersion())" in core
+assert 'addonFooter' not in core
+assert 'function manager:StyleFrameToggle(' in skin
+assert "manager:StyleFrameToggle(show" in frame_manager
+assert "self:StyleFrameToggle(check" in frame_manager
+assert 'viewXPText' in (root/'Profiles.lua').read_text()
+assert "fm:IsExtraVisible('xp')" in core
+assert "manager:IsExtraVisible(category)" in (root/'FrameEventRouter.lua').read_text()
+print('Responsive panels, native previews, PROFILE, shared UI controls, header version, and EXTRA filters PASS')
