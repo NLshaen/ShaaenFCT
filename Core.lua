@@ -1552,6 +1552,9 @@ local function refreshUIFont()
  for _,item in ipairs(uiTextEntries) do
   setFont(item.fs,item.size,db.uiFont or defaultUIFont)
  end
+ if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.ApplyFrameTheme then
+  _G.ShaaenFCTFrameManager:ApplyFrameTheme()
+ end
 end
 
 local function label(parent,str,x,y,size,r,g,b)

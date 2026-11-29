@@ -10,9 +10,10 @@ local function caption(parent,content,size)
  local fs=parent:CreateFontString(nil,'OVERLAY')
  fs:SetFont('Fonts\\ARIALN.TTF',size or 12,'OUTLINE')
  fs:SetText(content);fs:SetTextColor(.93,.93,.96)
+ if manager.StyleText then manager:StyleText(fs,(size or 12)>15 and 'title' or 'normal',size or 12) end
  return fs
 end
-local function button(parent,name,x,y,w,h,callback)
+local function button(parent,name,x,y,w,h,callback,selected)
  local b=CreateFrame('Button',nil,parent)
  b:SetSize(w,h);b:SetPoint('TOPLEFT',parent,'TOPLEFT',x,y)
  local bg=b:CreateTexture(nil,'BACKGROUND');bg:SetAllPoints()
@@ -21,6 +22,8 @@ local function button(parent,name,x,y,w,h,callback)
  b:SetScript('OnClick',callback)
  b:SetScript('OnEnter',function() tint(bg,.38,.25,.15) end)
  b:SetScript('OnLeave',function() tint(bg,.23,.21,.22) end)
+ b._bg=bg
+ if manager.StyleButton then manager:StyleButton(b,label,selected) end
  return b
 end
 function manager:ResetAllStyles()
@@ -58,7 +61,7 @@ function manager:BuildGlobalOptions(pane)
  end)
  button(pane,'PREVIEW ALL FRAMES',219,-451,239,41,function()
   if manager.PreviewAll then manager:PreviewAll() end
- end)
+ end,function() return true end)
  button(pane,'RESET ALL FRAME STYLES',472,-451,235,41,function()
   manager:ResetAllStyles()
  end)

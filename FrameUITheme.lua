@@ -148,7 +148,7 @@ function manager:StyleButton(b,label,selected)
  local function animate(target)
   b._frameHoverTarget=target
   b:SetScript('OnUpdate',function(self,elapsed)
-   local value=hover:GetAlpha()
+   local value=hover:GetAlpha() or 0
    local nextValue=value+(self._frameHoverTarget-value)*math.min(1,elapsed*16)
    if math.abs(nextValue-self._frameHoverTarget)<.008 then
     nextValue=self._frameHoverTarget;self:SetScript('OnUpdate',nil)
