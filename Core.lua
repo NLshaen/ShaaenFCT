@@ -2235,6 +2235,7 @@ local function createWindow()
  local outline
  outline=toggleRow(typeface,'Font outline',-467,function()
   db.outline=not db.outline
+  refreshUIFont()
   if _G.ShaaenFCTFrameManager then _G.ShaaenFCTFrameManager:Refresh() end
   if refreshSamples then refreshSamples() end
   outline:RefreshSwitch(db.outline)

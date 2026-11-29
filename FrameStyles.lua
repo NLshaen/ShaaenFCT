@@ -18,7 +18,8 @@ local function tint(tx,c,alpha)
 end
 local function caption(parent,content,size,color,role)
  local fs=parent:CreateFontString(nil,'OVERLAY')
- fs:SetFont('Fonts\\ARIALN.TTF',size or 12,'OUTLINE')
+ fs:SetFont('Fonts\\ARIALN.TTF',size or 12,
+  type(_G.shaaenFCTDB)=='table' and _G.shaaenFCTDB.outline and 'OUTLINE' or '')
  fs:SetText(content)
  local c=color or {1,.93,.85}
  fs:SetTextColor(c[1],c[2],c[3])

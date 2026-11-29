@@ -31,8 +31,11 @@ local function interfaceFont(size)
 end
 local function applyFont(fs,size)
  local path,sz=interfaceFont(size)
- local ok,worked=pcall(fs.SetFont,fs,path,sz,'OUTLINE')
- if not ok or worked==false then pcall(fs.SetFont,fs,'Fonts\\ARIALN.TTF',sz,'OUTLINE') end
+ -- Match the outline setting used by General and the other Settings tabs.
+ local cfg=_G.shaaenFCTDB
+ local outline=type(cfg)=='table' and cfg.outline and 'OUTLINE' or ''
+ local ok,worked=pcall(fs.SetFont,fs,path,sz,outline)
+ if not ok or worked==false then pcall(fs.SetFont,fs,'Fonts\\ARIALN.TTF',sz,outline) end
 end
 local function active(item)
  if type(item.selected)=='function' then
@@ -210,7 +213,7 @@ function manager:StyleFrameToggle(control,selected,compact)
  local trackBG=track:CreateTexture(nil,'ARTWORK');trackBG:SetAllPoints(track)
  local knob=track:CreateTexture(nil,'OVERLAY');knob:SetSize(19,19)
  local state=track:CreateFontString(nil,'OVERLAY')
- state:SetFont('Fonts\\ARIALN.TTF',11,'OUTLINE')
+ applyFont(state,11)
  local item={kind='toggle',node=control,track=track,trackBG=trackBG,
              knob=knob,state=state,selected=selected}
  control._frameToggleSkin=item

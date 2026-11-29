@@ -8,7 +8,8 @@ local function tint(tx,r,g,b)
 end
 local function caption(parent,content,size)
  local fs=parent:CreateFontString(nil,'OVERLAY')
- fs:SetFont('Fonts\\ARIALN.TTF',size or 12,'OUTLINE')
+ fs:SetFont('Fonts\\ARIALN.TTF',size or 12,
+  type(_G.shaaenFCTDB)=='table' and _G.shaaenFCTDB.outline and 'OUTLINE' or '')
  fs:SetText(content);fs:SetTextColor(.93,.93,.96)
  if manager.StyleText then manager:StyleText(fs,(size or 12)>15 and 'title' or 'normal',size or 12) end
  return fs
