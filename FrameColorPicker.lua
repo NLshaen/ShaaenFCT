@@ -5,6 +5,11 @@ local manager=_G.ShaaenFCTFrameManager
 if not manager then return end
 
 local min,max,floor,format=math.min,math.max,math.floor,string.format
+local fallbackSkin={accent={1,.59,.30},soft={1,.77,.54},window={.067,.078,.094},
+ sidebar={.080,.092,.113},button={.135,.15,.19},hover={.85,.42,.15}}
+local function currentSkin()
+ return manager.GetUISkin and manager:GetUISkin() or fallbackSkin
+end
 local function clamp(v) return max(0,min(1,v or 0)) end
 local function rgb(h,s,v)
  h=(h or 0)%1;s=clamp(s);v=clamp(v)
@@ -41,17 +46,19 @@ local function color(tex,c,a)
  if tex.SetColorTexture then tex:SetColorTexture(c[1],c[2],c[3],a or 1)
  else tex:SetTexture('Interface\\Buttons\\WHITE8X8');tex:SetVertexColor(c[1],c[2],c[3],a or 1) end
 end
-local function label(parent,value,size)
+local function label(parent,value,size,role)
  local f=parent:CreateFontString(nil,'OVERLAY','GameFontNormal')
  local ok,worked=pcall(f.SetFont,f,'Fonts\\ARIALN.TTF',size or 12,'OUTLINE')
  if not ok or worked==false then pcall(f.SetFont,f,'Fonts\\FRIZQT__.TTF',size or 12,'OUTLINE') end
  f:SetText(value)
  f:SetTextColor(.93,.94,.97)
+ if manager.StyleText then manager:StyleText(f,role or 'normal',size or 12) end
  return f
 end
 local function block(parent,w,h,c)
  local f=CreateFrame('Frame',nil,parent);f:SetSize(w,h)
  local tx=f:CreateTexture(nil,'BACKGROUND');tx:SetAllPoints();color(tx,c or {.12,.14,.18})
+ if manager.StyleFill then manager:StyleFill(tx,'window',.99) end
  f._color=tx
  return f
 end
@@ -60,8 +67,13 @@ local function button(parent,value,w,action)
  local fill=b:CreateTexture(nil,'BACKGROUND');fill:SetAllPoints();color(fill,{.18,.20,.25})
  local t=label(b,value,11);t:SetPoint('CENTER')
  b:SetScript('OnClick',action)
- b:SetScript('OnEnter',function()color(fill,{.28,.28,.34})end)
- b:SetScript('OnLeave',function()color(fill,{.18,.20,.25})end)
+ b._bg=fill;b._text=t
+ if manager.StyleButton then
+  manager:StyleButton(b,t,function() return value=='APPLY COLOR' end,11)
+ else
+  b:SetScript('OnEnter',function()color(fill,currentSkin().hover)end)
+  b:SetScript('OnLeave',function()color(fill,currentSkin().button)end)
+ end
  return b
 end
 local function entry(parent,width,value)
@@ -72,23 +84,33 @@ local function entry(parent,width,value)
  if e.SetTextInsets then e:SetTextInsets(6,6,0,0) end
  if e.SetMaxLetters then e:SetMaxLetters(8) end
  local bg=e:CreateTexture(nil,'BACKGROUND');bg:SetAllPoints();color(bg,{.10,.12,.16})
+ if manager.StyleFill then manager:StyleFill(bg,'window',1) end
+ if manager.StyleText then manager:StyleText(e,'normal',12) end
  e:SetText(value or '')
  return e
 end
 local recent={}
 local popup
+function manager:RefreshFrameColorPickerTheme()
+ if popup and popup:IsShown() and self.ApplyFrameTheme then
+  -- Entries are registered with StyleText/StyleFill/StyleButton/StyleSwatch;
+  -- ApplyFrameTheme already recolors them, so no nested refresh is needed.
+  popup._lastSkin=self:GetUISkin()
+ end
+end
 local function build()
  local p=CreateFrame('Frame',nil,UIParent)
- p:SetSize(397,385);p:SetPoint('CENTER',UIParent,'CENTER',0,0)
+ p:SetSize(397,427);p:SetPoint('CENTER',UIParent,'CENTER',0,0)
  p:SetFrameStrata('FULLSCREEN_DIALOG');p:EnableMouse(true)
  if p.SetFrameLevel then p:SetFrameLevel(500) end
- p.base=block(p,397,385,{.075,.086,.11});p.base:SetAllPoints(p)
+ p.base=block(p,397,427,{.075,.086,.11});p.base:SetAllPoints(p)
  local top=p:CreateTexture(nil,'ARTWORK');top:SetPoint('TOPLEFT');top:SetPoint('TOPRIGHT');top:SetHeight(3)
  color(top,{1,.58,.25})
- local title=label(p,'FRAME  /  COLOR PICKER',17)
+ if manager.StyleSlider then manager:StyleSlider(top,true) end
+ local title=label(p,'SHAAENFCT  /  COLOR PICKER',17,'title')
  title:SetPoint('TOPLEFT',p,'TOPLEFT',18,-16)
- local sub=label(p,'Saturation & brightness',11)
- sub:SetPoint('TOPLEFT',p,'TOPLEFT',18,-47);sub:SetTextColor(.72,.76,.82)
+ local sub=label(p,'Saturation & brightness',11,'muted')
+ sub:SetPoint('TOPLEFT',p,'TOPLEFT',18,-47)
  local map=CreateFrame('Frame',nil,p);map:SetSize(231,154);map:SetPoint('TOPLEFT',p,'TOPLEFT',18,-74)
  map:EnableMouse(true)
  local tiles={}
@@ -113,8 +135,8 @@ local function build()
  end
  local hueMark=hueBar:CreateTexture(nil,'OVERLAY');hueMark:SetSize(32,3)
  hueMark:SetTexture('Interface\\Buttons\\WHITE8X8');hueMark:SetVertexColor(1,1,1)
- local oldCaption=label(p,'PREVIOUS',10);oldCaption:SetPoint('TOPLEFT',p,'TOPLEFT',299,-78)
- local currentCaption=label(p,'NEW',10);currentCaption:SetPoint('TOPLEFT',p,'TOPLEFT',299,-134)
+ local oldCaption=label(p,'PREVIOUS',10,'muted');oldCaption:SetPoint('TOPLEFT',p,'TOPLEFT',299,-78)
+ local currentCaption=label(p,'NEW',10,'muted');currentCaption:SetPoint('TOPLEFT',p,'TOPLEFT',299,-134)
  p.oldTex=p:CreateTexture(nil,'ARTWORK');p.oldTex:SetSize(79,29);p.oldTex:SetPoint('TOPLEFT',p,'TOPLEFT',298,-94)
  p.newTex=p:CreateTexture(nil,'ARTWORK');p.newTex:SetSize(79,29);p.newTex:SetPoint('TOPLEFT',p,'TOPLEFT',298,-151)
  local hexTitle=label(p,'HEX',11);hexTitle:SetPoint('TOPLEFT',p,'TOPLEFT',18,-243)
@@ -125,14 +147,35 @@ local function build()
   local input=entry(p,50,'255');input:SetPoint('TOPLEFT',p,'TOPLEFT',147+(i-1)*59,-260)
   rgbInputs[i]=input
  end
- local notice=label(p,'Enter a HEX or RGB color to apply.',10)
- notice:SetPoint('TOPLEFT',p,'TOPLEFT',18,-294);notice:SetTextColor(.69,.73,.78)
- local recents=label(p,'RECENT',11);recents:SetPoint('TOPLEFT',p,'TOPLEFT',18,-315)
+ local notice=label(p,'Enter a HEX or RGB color to apply.',10,'muted')
+ notice:SetPoint('TOPLEFT',p,'TOPLEFT',18,-294)
+ local recents=label(p,'RECENT',11,'accent');recents:SetPoint('TOPLEFT',p,'TOPLEFT',18,-315)
  local chips={}
  for i=1,5 do
   local b=CreateFrame('Button',nil,p);b:SetSize(34,20);b:SetPoint('TOPLEFT',p,'TOPLEFT',78+(i-1)*44,-311)
   local tx=b:CreateTexture(nil,'ARTWORK');tx:SetAllPoints()
   chips[i]={button=b,texture=tx}
+  if manager.StyleSwatch then manager:StyleSwatch(b) end
+ end
+ local themeCaption=label(p,'UI PRESETS',11,'accent')
+ themeCaption:SetPoint('TOPLEFT',p,'TOPLEFT',18,-349)
+ local presetColors={
+  {name='Ember',value={1,.59,.30}},
+  {name='Glacier',value={.34,.72,1}},
+  {name='Emerald',value={.33,.87,.62}},
+  {name='Amethyst',value={.78,.58,1}},
+  {name='Graphite',value={.84,.87,.92}},
+ }
+ local presetChips={}
+ for i,preset in ipairs(presetColors) do
+  local swatch=CreateFrame('Button',nil,p)
+  swatch:SetSize(34,21)
+  swatch:SetPoint('TOPLEFT',p,'TOPLEFT',103+(i-1)*44,-344)
+  local tx=swatch:CreateTexture(nil,'ARTWORK');tx:SetAllPoints()
+  color(tx,preset.value)
+  swatch:SetScript('OnClick',function()p:SetCurrentColor(preset.value)end)
+  if manager.StyleSwatch then manager:StyleSwatch(swatch) end
+  presetChips[#presetChips+1]={button=swatch,hex=hex(preset.value),name=preset.name}
  end
  local cancel=button(p,'CANCEL',108,function()
   if p._callback and p._previous then p._callback({p._previous[1],p._previous[2],p._previous[3]}) end
@@ -149,7 +192,7 @@ local function build()
   p:Hide()
  end)
  apply:SetPoint('BOTTOMRIGHT',p,'BOTTOMRIGHT',-18,15)
- p._controls={hex=hexInput,rgb=rgbInputs,tiles=tiles,hue=hueBar,point=point,hueMark=hueMark,notice=notice,chips=chips}
+ p._controls={hex=hexInput,rgb=rgbInputs,tiles=tiles,hue=hueBar,point=point,hueMark=hueMark,notice=notice,chips=chips,presetChips=presetChips}
  function p:SetCurrentColor(c,external)
   local r,g,b=clamp(c[1]),clamp(c[2]),clamp(c[3])
   local previousHue=self._h or 0
