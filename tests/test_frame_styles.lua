@@ -22,6 +22,13 @@ function Frame:SetValue(n)
  if self.scripts and self.scripts.OnValueChanged then self.scripts.OnValueChanged(self,n) end
 end
 function Frame:SetFont(path,size,outline) self.font={path,size,outline};return true end
+function Frame:SetScale(value) self.scale=value end
+function Frame:GetStringWidth()
+ if self.kind=='FontString' then return #(self.text or '')*(self.font and self.font[2] or 12)*.62 end
+end
+function Frame:GetStringHeight()
+ if self.kind=='FontString' then return (self.font and self.font[2] or 12)*1.15 end
+end
 function Frame:SetText(value) self.text=value end
 function Frame:GetText() return self.text end
 function Frame:ClearFocus() self.focus=false end
@@ -224,6 +231,53 @@ mgr:Select('ability')
 assert(mgr:SelectedId()=='ability')
 assert(mgr._refreshStyleOptions)
 assert(mgr._refreshGlobalOptions)
+-- Each FRAME style preview must show BOTH actual configured font variants,
+-- independent of channel or the selected gameplay animation preset.
+local live=assert(mgr._liveStylePreview,'in-panel FRAME live preview missing')
+assert(live.normalLegend.text=='NORMAL' and live.criticalLegend.text=='CRITICAL')
+assert(live.normal.text=='OVERPOWER!' and live.critical.text=='EXECUTE!',
+ 'non-damage frames must preview a normal and a critical sample')
+local livePane=assert(live.stage.parent)
+livePane:SetShown(true)
+local onLive=assert(livePane:GetScript('OnUpdate'))
+onLive(livePane,.18)
+assert(live.normal.font[2]==33 and live.critical.font[2]==56,
+ 'preview must use Settings > Fonts normal size and critical multiplier')
+assert(live.normal.scale<=1 and live.critical.scale<=1,
+ 'live preview should shrink text only if it cannot fit its own window')
+assert(live.normal.scale>0 and live.critical.scale>0)
+-- Check selected damage styles and that each pair updates in-place.
+mgr:Select('damageDeal')
+assert(live.normal.text=='1,284' and live.critical.text=='12,840')
+assert(live.normal.rgb[1]==db.frameAnchors.damageDeal.style.normalDamageColor[1])
+assert(live.critical.rgb[2]==db.frameAnchors.damageDeal.style.criticalDamageColor[2])
+-- A change made through Settings > Fonts must appear live, even without
+-- changing FRAME tabs or clicking Preview Current.
+db.font='TESTFONT';db.critFont='TESTFONT'
+db.size=62;db.critScale=1.9;db.outline=false
+onLive(livePane,.18)
+assert(live.normal.font[1]=='Interface\\AddOns\\custom.ttf')
+assert(live.critical.font[1]=='Interface\\AddOns\\custom.ttf')
+assert(live.normal.font[2]==62 and live.critical.font[2]==118)
+assert(live.critical.scale<1,'large crit font should fit inside compact preview')
+livePane:SetSize(1135,980)
+mgr:RelayoutOptions(1135,980)
+assert(live.stage.w>232 and live.stage.h>126,
+ 'preview window must expand with Settings window')
+assert(live.critical.scale<=1 and live.critical.scale>0)
+assert(live.trigger.w>232,'Preview Current button must resize with its stage')
+-- Preview Current should emit a normal and critical sample at the selected
+-- movable anchor without attempting to convert protected combat payloads.
+assert(mgr:PreviewPair('damageDeal'))
+local pairNormal,pairCrit=false,false
+for _,widget in ipairs(all) do
+ if widget.kind=='FontString' and widget.text=='1284' then pairNormal=true end
+ if widget.kind=='FontString' and widget.text=='12840' then pairCrit=true end
+end
+assert(pairNormal and pairCrit,'Preview Current did not render both font types')
+-- Return to default layout so legacy control-position checks remain valid.
+livePane:SetSize(755,760)
+mgr:RelayoutOptions(755,760)
 local normalLabel,criticalLabel
 for _,w in ipairs(all) do
  if w.kind=='FontString' and w.text=='Normal damage color' then normalLabel=w end

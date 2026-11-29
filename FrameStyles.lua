@@ -407,7 +407,8 @@ function manager:BuildStyleOptions(pane)
  -- Font dropdowns and critical scale can change independently of FRAME, so
  -- reading the live configuration is more reliable than cached UI values.
  local elapsed,checkElapsed=0,0
- local lastSignature
+ local liveMotions={},{}
+ local lastMotionChannel,lastSignature
  local function signature()
   local id=manager:SelectedId()
   local cfg=manager:Setting(id)
@@ -427,11 +428,18 @@ function manager:BuildStyleOptions(pane)
   local id=manager:SelectedId()
   local cfg=manager:Setting(id)
   if not cfg or not cfg.style then return end
+  if lastMotionChannel~=id then liveMotions={};lastMotionChannel=id end
   for i,fs in ipairs({normalPreview,criticalPreview}) do
    local crit=i==2
-   local motion=manager.BuildMotion and manager:BuildMotion(id,crit)
+   local slot=liveMotions[i] or {}
+   local motion=slot.motion
+   if not motion and manager.BuildMotion then motion=manager:BuildMotion(id,crit) end
    local duration=motion and motion.duration or 1.25
    local phase=(elapsed-(crit and .40 or 0))%math.max(.4,duration+.3)
+   if slot.phase and phase<slot.phase and manager.BuildMotion then
+    motion=manager:BuildMotion(id,crit)
+   end
+   liveMotions[i]={motion=motion,phase=phase}
    local p=math.min(1,phase/math.max(.3,duration))
    local dx,dy=0,0
    if motion and manager.MotionAt then
@@ -454,6 +462,7 @@ function manager:BuildStyleOptions(pane)
    local nextSignature=signature()
    if lastSignature~=nextSignature then
     lastSignature=nextSignature
+    liveMotions={}
     local w,h=pane:GetWidth(),pane:GetHeight()
     relayout(type(w)=='number' and w>=755 and w or 755,
              type(h)=='number' and h>=760 and h or 760)

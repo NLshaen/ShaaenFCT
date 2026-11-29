@@ -53,7 +53,10 @@ style=(root/'FrameStyles.lua').read_text()
 assert "colorSelector('borderColor'" not in style
 assert "button(pane,'PREVIEW CURRENT',232,30" in style
 assert "manager._relayoutStyleOptions=relayout" in style
-assert "local exampleText=" in style
+assert "local previewSamples=" in style and "local criticalPreview=" in style
+assert "normalPreview:SetText(samples[1]);criticalPreview:SetText(samples[2])" in style
+assert "pane:SetScript('OnUpdate'" in style
+assert "manager:PreviewPair(manager:SelectedId())" in style
 assert "manager:StyleDropdown(preset,presetPopup)" in style
 frame=(root/'FrameGlobal.lua').read_text()
 assert "manager:StyleDropdown(choose,sourcePopup)" in frame
