@@ -204,44 +204,84 @@ function manager:BuildStyleOptions(pane)
   end
  end
 
+ -- In-panel, animated two-lane preview. Both samples are always present for
+ -- every channel, using the LIVE normal/critical Settings > Fonts typography.
+ -- This reads only user settings and safe sample strings, never combat values.
  local demoBG=CreateFrame('Frame',nil,pane)
- demoBG:SetSize(232,78);demoBG:SetPoint('TOPLEFT',pane,'TOPLEFT',486,-501)
+ demoBG:SetSize(232,136);demoBG:SetPoint('TOPLEFT',pane,'TOPLEFT',486,-467)
  local demoShade=demoBG:CreateTexture(nil,'BACKGROUND');demoShade:SetAllPoints()
  tint(demoShade,{.07,.09,.13},.96)
  if manager.StyleFill then manager:StyleFill(demoShade,'window',.96) end
- local demoText=caption(demoBG,'12,840',28,{1,.65,.32},'keep')
- demoText:SetPoint('CENTER')
+ local normalLegend=caption(demoBG,'NORMAL',10,{.70,.76,.82},'keep')
+ local criticalLegend=caption(demoBG,'CRITICAL',10,{1,.81,.48},'keep')
+ local demoRule=demoBG:CreateTexture(nil,'ARTWORK')
+ tint(demoRule,{.33,.36,.42},.48)
  local normalPreview=caption(demoBG,'1,284',21,{1,.65,.32},'keep')
- normalPreview:SetPoint('TOP',demoBG,'TOP',0,-1)
- local criticalPreview=caption(demoBG,'12,840',27,{1,.85,.15},'keep')
- criticalPreview:SetPoint('TOP',demoBG,'TOP',0,-28)
- -- Reduce only the PREVIEW CURRENT control by 40%, as requested:
- -- 139 x 33 becomes ~83 x 20. A 9px UI font keeps its label legible.
+ local criticalPreview=caption(demoBG,'12,840',27,{1,1,0},'keep')
  local previewCurrent=button(pane,'PREVIEW CURRENT',232,30,function()
-  if manager.PreviewOne then manager:PreviewOne(manager:SelectedId()) end
+  if manager.PreviewPair then manager:PreviewPair(manager:SelectedId())
+  elseif manager.PreviewOne then manager:PreviewOne(manager:SelectedId()) end
  end,nil,11)
- previewCurrent:SetPoint('TOPLEFT',pane,'TOPLEFT',489,-596)
+ previewCurrent:SetPoint('TOPLEFT',pane,'TOPLEFT',489,-617)
  local resetStyle=button(pane,'RESET STYLE',232,30,function()
   manager:ResetStyle(manager:SelectedId())
  end)
- -- On the minimum-sized window two full-width actions fit *under* the
- -- preview, unlike the old 83x20 PREVIEW CURRENT button with clipped text.
- resetStyle:SetPoint('TOPLEFT',pane,'TOPLEFT',489,-631)
+ resetStyle:SetPoint('TOPLEFT',pane,'TOPLEFT',489,-652)
 
- -- All five STYLE channels share one responsive preview, but use their
- -- own sample: combat numbers with signs, proc name or experience gain.
- -- The two Damage Deal examples have separate colors and fitted typography.
- local exampleText={damageDeal='12,840',healingReceived='+5,678',
-  damageReceived='-2,350',ability='OVERPOWER!',extra='+120 XP'}
- local function fitPreviewText(fs,width,height)
+ local previewSamples={
+  damageDeal={'1,284','12,840'},
+  healingReceived={'+5,678','+12,840'},
+  damageReceived={'-2,350','-9,840'},
+  ability={'OVERPOWER!','EXECUTE!'},
+  extra={'+120 XP','+250 XP'},
+ }
+ local previewWidth,previewHeight=232,136
+ local function fitPreviewText(fs,critical,width,height)
+  -- Restore the actual configured font *first*. Scaling affects only this
+  -- in-window example; gameplay FontStrings keep their full configured size.
+  local _,size=manager:CombatTypography(critical)
+  manager:ApplyCombatFont(fs,critical)
   if fs.SetScale then fs:SetScale(1) end
-  if not (fs.GetStringWidth and fs.GetStringHeight and fs.SetScale) then return end
-  local okW,textW=pcall(fs.GetStringWidth,fs)
-  local okH,textH=pcall(fs.GetStringHeight,fs)
-  if not okW or not okH or type(textW)~='number' or type(textH)~='number' then return end
-  if textW<=0 or textH<=0 then return end
-  local scale=math.min(1,(width-20)/textW,(height-3)/textH)
-  fs:SetScale(math.max(.22,scale))
+  if fs.SetWordWrap then fs:SetWordWrap(false) end
+  local w,h
+  if fs.GetStringWidth then
+   local ok,result=pcall(fs.GetStringWidth,fs)
+   if ok and type(result)=='number' and result>0 then w=result end
+  end
+  if fs.GetStringHeight then
+   local ok,result=pcall(fs.GetStringHeight,fs)
+   if ok and type(result)=='number' and result>0 then h=result end
+  end
+  -- A conservative fallback is also useful with custom media whose measured
+  -- bounds are not available until the font has finished loading.
+  w=w or (#(fs:GetText() or '')*size*.66)
+  h=h or size*1.2
+  local scale=math.min(1,math.max(12,width-22)/math.max(1,w),
+                         math.max(12,height-8)/math.max(1,h))
+  scale=math.max(.20,scale)
+  if fs.SetScale then fs:SetScale(scale) end
+  fs._shaaenPreviewFit=scale
+ end
+ local function updatePreviewVisuals()
+  local id=manager:SelectedId()
+  local c=manager:Setting(id)
+  if not c or not c.style then return end
+  local style=c.style
+  local samples=previewSamples[id] or previewSamples.damageDeal
+  normalPreview:SetText(samples[1]);criticalPreview:SetText(samples[2])
+  local normalColor=id=='damageDeal' and style.normalDamageColor or style.textColor
+  local critColor=id=='damageDeal' and style.criticalDamageColor or style.textColor
+  if type(normalColor)=='table' then
+   normalPreview:SetTextColor(normalColor[1],normalColor[2],normalColor[3])
+  end
+  if type(critColor)=='table' then
+   criticalPreview:SetTextColor(critColor[1],critColor[2],critColor[3])
+  end
+  fitPreviewText(normalPreview,false,previewWidth,previewHeight/2)
+  fitPreviewText(criticalPreview,true,previewWidth,previewHeight/2)
+  normalPreview:SetAlpha(style.opacity)
+  criticalPreview:SetAlpha(style.opacity)
+  demoShade:SetAlpha(style.backgroundEnabled and .96 or .42)
  end
  local function position(widget,x,y)
   widget:ClearAllPoints()
@@ -296,25 +336,33 @@ function manager:BuildStyleOptions(pane)
    end
    position(row.custom,689+extraW,y-23)
   end
-  local top=(deal and -558 or -501)-extraH*(deal and .25 or .23)
-  local demoHeight=(deal and 62 or 78)+extraH*(deal and .24 or .32)
+  -- Reserve two generously spaced rows for real normal and crit font sizes.
+  -- At the minimum window size both actions stay above the bottom controls.
+  local top=(deal and -481 or -453)-extraH*.06
+  local demoHeight=(deal and 126 or 154)+extraH*.40
+  previewWidth=rightW;previewHeight=demoHeight
   position(demoBG,rightX,top)
   demoBG:SetSize(rightW,demoHeight)
-  local previewY=top-demoHeight-(deal and 15 or 17)
+  normalLegend:ClearAllPoints()
+  normalLegend:SetPoint('TOPLEFT',demoBG,'TOPLEFT',10,-6)
+  criticalLegend:ClearAllPoints()
+  criticalLegend:SetPoint('TOPLEFT',demoBG,'TOPLEFT',10,-demoHeight*.50-6)
+  demoRule:ClearAllPoints()
+  demoRule:SetPoint('LEFT',demoBG,'LEFT',10,0)
+  demoRule:SetPoint('RIGHT',demoBG,'RIGHT',-10,0)
+  demoRule:SetHeight(1)
+  normalPreview:SetWidth(math.max(80,rightW-24))
+  criticalPreview:SetWidth(math.max(80,rightW-24))
+  updatePreviewVisuals()
+  normalPreview:ClearAllPoints()
+  normalPreview:SetPoint('CENTER',demoBG,'TOP',12,-demoHeight*.30)
+  criticalPreview:ClearAllPoints()
+  criticalPreview:SetPoint('CENTER',demoBG,'TOP',12,-demoHeight*.79)
+  local previewY=top-demoHeight-12
   position(previewCurrent,rightX,previewY)
   previewCurrent:SetWidth(rightW)
   position(resetStyle,rightX,previewY-35)
   resetStyle:SetWidth(rightW)
-  for _,fs in ipairs({demoText,normalPreview,criticalPreview}) do
-   fs:SetWidth(math.max(60,rightW-20))
-  end
-  normalPreview:ClearAllPoints()
-  normalPreview:SetPoint('CENTER',demoBG,'TOP',0,-demoHeight*.26)
-  criticalPreview:ClearAllPoints()
-  criticalPreview:SetPoint('CENTER',demoBG,'TOP',0,-demoHeight*.73)
-  fitPreviewText(demoText,rightW,demoHeight*.78)
-  fitPreviewText(normalPreview,rightW,demoHeight*.40)
-  fitPreviewText(criticalPreview,rightW,demoHeight*.43)
  end
  manager._relayoutStyleOptions=relayout
  local function refresh()
@@ -336,11 +384,7 @@ function manager:BuildStyleOptions(pane)
   showRow(normalRow,deal,-362)
   showRow(criticalRow,deal,-425)
   showRow(textRow,not deal,-362)
-  -- Refit the shared preview on selection and while the window is resized.
-  demoText:SetText(exampleText[manager:SelectedId()] or '12,840')
-  demoText:SetShown(not deal)
-  normalPreview:SetShown(deal)
-  criticalPreview:SetShown(deal)
+  -- The shared preview has BOTH normal/critical fonts for every channel.
   for key,row in pairs(colorButtons) do
    if type(s[key])=='table' then tint(row.customFill,s[key]) end
    for i,b in ipairs(row.buttons) do
@@ -348,21 +392,7 @@ function manager:BuildStyleOptions(pane)
     b._mark:SetAlpha(type(selectedColor)=='table' and colorEquals(selectedColor,palette[i].color) and 1 or 0)
    end
   end
-  -- Keep the live examples in sync with the global Settings > Fonts values.
-  manager:ApplyCombatFont(demoText,true)
-  demoText:SetTextColor(s.textColor[1],s.textColor[2],s.textColor[3])
-  demoText:SetAlpha(s.opacity)
-  manager:ApplyCombatFont(normalPreview,false)
-  manager:ApplyCombatFont(criticalPreview,true)
-  if deal then
-   normalPreview:SetTextColor(s.normalDamageColor[1],s.normalDamageColor[2],s.normalDamageColor[3])
-   criticalPreview:SetTextColor(s.criticalDamageColor[1],s.criticalDamageColor[2],s.criticalDamageColor[3])
-  end
-  normalPreview:SetAlpha(s.opacity)
-  criticalPreview:SetAlpha(s.opacity)
-  demoShade:SetAlpha(s.backgroundEnabled and .96 or .42)
-  -- The configured font may exceed the compact preview; fit the local
-  -- examples only. In-game font sizes and settings are never modified.
+  -- Only the displayed samples are fitted; gameplay typography is untouched.
   local w,h=755,760
   if pane.GetWidth and pane.GetHeight then
    local actualW,actualH=pane:GetWidth(),pane:GetHeight()
@@ -373,6 +403,67 @@ function manager:BuildStyleOptions(pane)
   refreshing=false
   if manager.ApplyFrameTheme then manager:ApplyFrameTheme() end
  end
+ -- Recheck the actual Settings > Fonts while this panel is visible.
+ -- Font dropdowns and critical scale can change independently of FRAME, so
+ -- reading the live configuration is more reliable than cached UI values.
+ local elapsed,checkElapsed=0,0
+ local lastSignature
+ local function signature()
+  local id=manager:SelectedId()
+  local cfg=manager:Setting(id)
+  if not cfg or not cfg.style then return '' end
+  local a,b,c=manager:CombatTypography(false)
+  local d,e,f=manager:CombatTypography(true)
+  local st=cfg.style
+  local nc=id=='damageDeal' and st.normalDamageColor or st.textColor
+  local cc=id=='damageDeal' and st.criticalDamageColor or st.textColor
+  return table.concat({id,a,b,c,d,e,f,st.opacity,
+   nc and nc[1] or 0,nc and nc[2] or 0,nc and nc[3] or 0,
+   cc and cc[1] or 0,cc and cc[2] or 0,cc and cc[3] or 0,
+   st.backgroundEnabled and 'yes' or 'no',cfg.animationPreset or 'global'},'|')
+ end
+ local function animateLive(dt)
+  elapsed=elapsed+math.min(.08,dt)
+  local id=manager:SelectedId()
+  local cfg=manager:Setting(id)
+  if not cfg or not cfg.style then return end
+  for i,fs in ipairs({normalPreview,criticalPreview}) do
+   local crit=i==2
+   local motion=manager.BuildMotion and manager:BuildMotion(id,crit)
+   local duration=motion and motion.duration or 1.25
+   local phase=(elapsed-(crit and .40 or 0))%math.max(.4,duration+.3)
+   local p=math.min(1,phase/math.max(.3,duration))
+   local dx,dy=0,0
+   if motion and manager.MotionAt then
+    local mx,my=manager:MotionAt(motion,p)
+    dx=math.max(-7,math.min(7,(mx-(motion.offsetX or 0))*.07))
+    dy=math.max(-6,math.min(6,(my-(motion.start or 0)-(motion.offsetY or 0))*.08))
+   end
+   fs:ClearAllPoints()
+   fs:SetPoint('CENTER',demoBG,'TOP',12+dx,-previewHeight*(crit and .79 or .30)-dy)
+   local fade=p>=.90 and math.max(.30,(1-p)/.1) or 1
+   fs:SetAlpha(cfg.style.opacity*fade)
+  end
+ end
+ pane:SetScript('OnUpdate',function(self,dt)
+  if not self:IsShown() then return end
+  dt=type(dt)=='number' and dt or 0
+  checkElapsed=checkElapsed+math.min(dt,.08)
+  if checkElapsed>=.15 then
+   checkElapsed=0
+   local nextSignature=signature()
+   if lastSignature~=nextSignature then
+    lastSignature=nextSignature
+    local w,h=pane:GetWidth(),pane:GetHeight()
+    relayout(type(w)=='number' and w>=755 and w or 755,
+             type(h)=='number' and h>=760 and h or 760)
+   end
+  end
+  animateLive(dt)
+ end)
+ manager._liveStylePreview={stage=demoBG,normal=normalPreview,critical=criticalPreview,
+  normalLegend=normalLegend,criticalLegend=criticalLegend,trigger=previewCurrent,
+  sync=updatePreviewVisuals}
  manager._refreshStyleOptions=refresh
  refresh()
 end
