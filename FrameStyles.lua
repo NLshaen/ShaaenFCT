@@ -24,7 +24,7 @@ local function caption(parent,content,size,color,role)
  if manager.StyleText then manager:StyleText(fs,role or (color and 'accent' or 'normal'),size or 12) end
  return fs
 end
-local function button(parent,title,w,h,action,selected)
+local function button(parent,title,w,h,action,selected,fontSize)
  local b=CreateFrame('Button',nil,parent)
  b:SetSize(w,h)
  local bg=b:CreateTexture(nil,'BACKGROUND');bg:SetAllPoints()
@@ -35,7 +35,7 @@ local function button(parent,title,w,h,action,selected)
  b:SetScript('OnEnter',function() tint(bg,{.30,.23,.18}) end)
  b:SetScript('OnLeave',function() tint(bg,{.17,.19,.24}) end)
  b._text=fs;b._bg=bg
- if manager.StyleButton then manager:StyleButton(b,fs,selected) end
+ if manager.StyleButton then manager:StyleButton(b,fs,selected,fontSize) end
  return b
 end
 local function colorEquals(a,b)
@@ -181,9 +181,11 @@ function manager:BuildStyleOptions(pane)
  normalPreview:SetPoint('TOP',demoBG,'TOP',0,-1)
  local criticalPreview=caption(demoBG,'12,840',27,{1,.85,.15},'keep')
  criticalPreview:SetPoint('TOP',demoBG,'TOP',0,-28)
- local previewCurrent=button(pane,'PREVIEW CURRENT',139,33,function()
+ -- Reduce only the PREVIEW CURRENT control by 40%, as requested:
+ -- 139 x 33 becomes ~83 x 20. A 9px UI font keeps its label legible.
+ local previewCurrent=button(pane,'PREVIEW CURRENT',83,20,function()
   if manager.PreviewOne then manager:PreviewOne(manager:SelectedId()) end
- end)
+ end,nil,9)
  previewCurrent:SetPoint('TOPLEFT',pane,'TOPLEFT',489,-596)
  local resetStyle=button(pane,'RESET STYLE',121,33,function()
   manager:ResetStyle(manager:SelectedId())

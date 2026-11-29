@@ -126,7 +126,7 @@ function manager:StyleSlider(track,accent)
  controls[#controls+1]=item
  apply(item)
 end
-function manager:StyleButton(b,label,selected)
+function manager:StyleButton(b,label,selected,fontSize)
  if not b then return end
  local bg=b._bg
  if not bg then
@@ -143,7 +143,7 @@ function manager:StyleButton(b,label,selected)
  local hover=b:CreateTexture(nil,'BACKGROUND',nil,1)
  hover:SetAllPoints(b);hover:SetAlpha(0)
  local item={kind='button',node=b,bg=bg,stripe=stripe,hover=hover,
-             label=label or b.label or b._text,selected=selected,fontSize=12}
+             label=label or b.label or b._text,selected=selected,fontSize=fontSize or 12}
  controls[#controls+1]=item
  local function animate(target)
   b._frameHoverTarget=target
