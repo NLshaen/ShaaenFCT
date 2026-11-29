@@ -9,6 +9,7 @@ NameplateDisplay.lua
 PlayerDisplay.lua
 AnimationPreview.lua
 FrameManager.lua
+FrameMotion.lua
 FrameUITheme.lua
 FrameStyles.lua
 FramePreview.lua

@@ -982,12 +982,14 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
  fs:SetParent(isHeal and plate or detached and fxLayer or anchor or plate)
  fs:ClearAllPoints()
  local position=not isHeal and (removed and (removed.position or platePositions[plate]) or (hiddenFinal and platePositions[plate]) or rememberPosition(plate)) or nil
- local mode=db.animationStyle or 'arc'
- -- Damage Deal is the Coverage channel itself, never a second fixed mirror.
- -- It follows the actual target nameplate, including its original kill logic.
+ -- Damage Deal follows the current target nameplate; player channels
+ -- use their own anchor. Their animation presets may override the global one.
  local dm=_G.ShaaenFCTFrameManager
  local damageChannel=(not preview and db.damageSource=='coverage' and not isHeal
   and not isNotice and dm and dm:IsEnabled('damageDeal')) and 'damageDeal' or nil
+ local mode=db.animationStyle or 'arc'
+ local channel=damageChannel or routedPlayerChannel
+ if channel and dm and dm.AnimationPreset then mode=dm:AnimationPreset(channel) end
  local offsetX=(isHeal and 0) or db[mode..(critical and 'CritX' or 'NormalX')] or 0
  local offsetY=(isHeal and 0) or db[mode..(critical and 'CritY' or 'NormalY')] or 0
  if damageChannel then
@@ -996,10 +998,10 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
  end
  -- Initial placement must match the selected motion profile (no first-frame jump).
  local initialY=db.startY
- if db.animationStyle=='popup' then initialY=db.popupStartY
- elseif db.animationStyle=='float' then initialY=db.floatStartY
- elseif db.animationStyle=='bounce' then initialY=db.bounceStartY
- elseif db.animationStyle=='pow' then initialY=db.powStartY end
+ if mode=='popup' then initialY=db.popupStartY
+ elseif mode=='float' then initialY=db.floatStartY
+ elseif mode=='bounce' then initialY=db.bounceStartY
+ elseif mode=='pow' then initialY=db.powStartY end
  if isHeal then placePlayerHeal(fs,plate,offsetX,initialY+offsetY)
  elseif detached and position then fs:SetPoint('CENTER',fxLayer,'BOTTOMLEFT',position.x+offsetX,position.y+initialY+offsetY)
  elseif anchor then fs:SetPoint('CENTER',anchor,'CENTER',offsetX,initialY+offsetY)

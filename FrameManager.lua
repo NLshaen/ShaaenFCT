@@ -126,6 +126,10 @@ function manager:Configure(db)
   old.x=limit(old.x,-1500,1500,def.x)
   old.y=limit(old.y,-1000,1000,def.y)
   old.scale=limit(old.scale,.5,2,1)
+  -- Existing installations inherit the global animation until explicitly set.
+  if old.animationPreset~='arc' and old.animationPreset~='popup'
+     and old.animationPreset~='float' and old.animationPreset~='bounce'
+     and old.animationPreset~='pow' then old.animationPreset='global' end
   if item.key=='damageDeal' then
    -- The damage channel moves with the target nameplate. These are relative
    -- offsets; its editor proxy retains its independent screen coordinates.
@@ -365,7 +369,9 @@ function manager:ShowText(id,value,critical,preview)
   minus:SetPoint('RIGHT',label,'LEFT',-2,0)
   minus:SetAlpha(style.opacity);minus:Show()
  end
- animations[#animations+1]={fs=label,sign=minus,at=0,parent=frame,x=dx,id=id,critical=critical}
+ local motion=self.BuildMotion and self:BuildMotion(id,critical)
+ animations[#animations+1]={fs=label,sign=minus,at=0,parent=frame,x=dx,id=id,critical=critical,
+  motion=motion,duration=motion and motion.duration or 1.15,lastScale=1}
  -- Parent anchor must be shown to render its children, but has no visible skin.
  frame:Show()
  return true
@@ -374,7 +380,7 @@ local ticker=CreateFrame('Frame')
 ticker:SetScript('OnUpdate',function(_,elapsed)
  for i=#animations,1,-1 do
   local a=animations[i];a.at=a.at+elapsed
-  if a.at>=1.15 then
+  if a.at>=a.duration then
    a.fs:Hide();a.fs:ClearAllPoints();a.fs:SetParent(UIParent)
    textPool[#textPool+1]=a.fs
    if a.sign then
@@ -383,12 +389,20 @@ ticker:SetScript('OnUpdate',function(_,elapsed)
    end
    table.remove(animations,i)
   else
-   local p=a.at/1.15
+   local p=a.at/a.duration
+   local x,y,scale=0,12+68*p,1
+   if a.motion and manager.MotionAt then x,y,scale=manager:MotionAt(a.motion,p) end
+   if math.abs((scale or 1)-(a.lastScale or 1))>=.035 then
+    manager:ApplyCombatFont(a.fs,a.critical,scale)
+    if a.sign then manager:ApplyCombatFont(a.sign,a.critical,scale) end
+    a.lastScale=scale
+   end
    a.fs:ClearAllPoints()
-   a.fs:SetPoint('CENTER',a.parent,'CENTER',a.x,12+68*p)
+   a.fs:SetPoint('CENTER',a.parent,'CENTER',a.x+x,y)
    local c=manager:Setting(a.id)
    local opacity=(c and c.style and c.style.opacity) or 1
-   local alpha=(p<.62 and 1 or (1-p)/.38)*opacity
+   local fade=(a.motion and a.motion.fade or 62)/100
+   local alpha=(p<=fade and 1 or math.max(0,(1-p)/math.max(.01,1-fade)))*opacity
    a.fs:SetAlpha(alpha)
    if a.sign then a.sign:SetAlpha(alpha) end
   end

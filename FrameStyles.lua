@@ -92,13 +92,35 @@ function manager:BuildStyleOptions(pane)
   end)
   controls[key]=bar;values[key]={text=readout,format=show,convert=transform}
  end
+ local presetLabel=caption(pane,'ANIMATION PRESET',12,{1,.70,.40})
+ presetLabel:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-375)
+ local preset=button(pane,'GLOBAL',234,30,function() end)
+ preset:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-392)
+ local choices={'global','arc','popup','float','bounce','pow'}
+ local presetPopup=CreateFrame('Frame',nil,pane)
+ presetPopup:SetFrameStrata('TOOLTIP');presetPopup:SetSize(234,188)
+ presetPopup:SetPoint('TOPLEFT',preset,'BOTTOMLEFT',0,-2)
+ local popupShade=presetPopup:CreateTexture(nil,'BACKGROUND');popupShade:SetAllPoints()
+ tint(popupShade,{.10,.13,.17},1)
+ for i,key in ipairs(choices) do
+  local item=button(presetPopup,string.upper(key),218,27,function()
+   local c=manager:Setting(manager:SelectedId())
+   if c then c.animationPreset=key;manager:Refresh() end
+   presetPopup:Hide()
+  end)
+  item:SetPoint('TOPLEFT',presetPopup,'TOPLEFT',8,-6-(i-1)*30)
+ end
+ preset:SetScript('OnClick',function()
+  if presetPopup:IsShown() then presetPopup:Hide() else presetPopup:Show() end
+ end)
+ presetPopup:Hide()
  local sharedTitle=caption(pane,'TYPOGRAPHY  /  SETTINGS > FONTS',12,{1,.70,.40})
- sharedTitle:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-380)
- local sharedHint=caption(pane,'Font, size and outline: globally shared',11)
- sharedHint:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-402)
- numeric('opacity','Opacity',-443,30,100,5,function(v)return tostring(math.floor(v*100+.5))..'%' end,function(v)return v/100 end)
- numeric('width','Width',-485,100,460,5,function(v)return tostring(v)..'px' end)
- numeric('height','Height',-525,28,180,2,function(v)return tostring(v)..'px' end)
+ sharedTitle:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-438)
+ local sharedHint=caption(pane,'Fonts and outline: globally shared',11)
+ sharedHint:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-457)
+ numeric('opacity','Opacity',-491,30,100,5,function(v)return tostring(math.floor(v*100+.5))..'%' end,function(v)return v/100 end)
+ numeric('width','Width',-532,100,460,5,function(v)return tostring(v)..'px' end)
+ numeric('height','Height',-568,28,180,2,function(v)return tostring(v)..'px' end)
 
  local function toggle(key,title,y)
   local name=caption(pane,title,12);name:SetPoint('TOPLEFT',pane,'TOPLEFT',220,y)
@@ -108,8 +130,8 @@ function manager:BuildStyleOptions(pane)
   control:SetPoint('TOPLEFT',pane,'TOPLEFT',389,y+8)
   controls[key]=control
  end
- toggle('backgroundEnabled','Preview background',-574)
- toggle('borderEnabled','Preview border',-614)
+ toggle('backgroundEnabled','Preview background',-613)
+ toggle('borderEnabled','Preview border',-651)
 
  local colorButtons={textColor={},borderColor={}}
  local function colorSelector(key,title,y)
@@ -153,6 +175,8 @@ function manager:BuildStyleOptions(pane)
   local c=manager:Setting(manager:SelectedId());if not c then return end
   refreshing=true
   local s=c.style
+  preset._text:SetText('MOTION: '..string.upper(c.animationPreset or 'global')..'  ▼')
+  presetPopup:Hide()
   for _,def in ipairs(manager:Definitions()) do
    if def.key==manager:SelectedId() then which:SetText('STYLE / '..def.name) end
   end
