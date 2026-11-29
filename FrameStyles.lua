@@ -133,10 +133,13 @@ function manager:BuildStyleOptions(pane)
  toggle('backgroundEnabled','Preview background',-613)
  toggle('borderEnabled','Preview border',-651)
 
- local colorButtons={textColor={},borderColor={}}
+ -- Deal uses two independent color rows: normal + critical. All other
+ -- channels continue to show the classic single text-color row.
+ local colorButtons={}
  local function colorSelector(key,title,y)
   local name=caption(pane,title,12,{.85,.88,.92})
   name:SetPoint('TOPLEFT',pane,'TOPLEFT',489,y)
+  local row={label=name,buttons={}}
   for i,choice in ipairs(palette) do
    local b=CreateFrame('Button',nil,pane)
    b:SetSize(29,29);b:SetPoint('TOPLEFT',pane,'TOPLEFT',489+(i-1)*36,y-23)
@@ -148,12 +151,24 @@ function manager:BuildStyleOptions(pane)
     save(key,{choice.color[1],choice.color[2],choice.color[3]})
    end)
    if manager.StyleSwatch then manager:StyleSwatch(b,function()
-    local st=current();return st and colorEquals(st[key],choice.color) end) end
-   colorButtons[key][i]=b
+    local st=current();return st and st[key] and colorEquals(st[key],choice.color) end) end
+   row.buttons[i]=b
+  end
+  colorButtons[key]=row
+  return row
+ end
+ local normalRow=colorSelector('normalDamageColor','Normal damage color',-362)
+ local criticalRow=colorSelector('criticalDamageColor','Critical damage color',-425)
+ local textRow=colorSelector('textColor','Text color',-362)
+ local borderRow=colorSelector('borderColor','Border color',-439)
+ local function showRow(row,visible,y)
+  if visible then row.label:Show() else row.label:Hide() end
+  if y then row.label:ClearAllPoints();row.label:SetPoint('TOPLEFT',pane,'TOPLEFT',489,y) end
+  for i,b in ipairs(row.buttons) do
+   if visible then b:Show() else b:Hide() end
+   if y then b:ClearAllPoints();b:SetPoint('TOPLEFT',pane,'TOPLEFT',489+(i-1)*36,y-23) end
   end
  end
- colorSelector('textColor','Text color',-362)
- colorSelector('borderColor','Border color',-439)
 
  local demoBG=CreateFrame('Frame',nil,pane)
  demoBG:SetSize(232,78);demoBG:SetPoint('TOPLEFT',pane,'TOPLEFT',486,-501)
@@ -162,6 +177,10 @@ function manager:BuildStyleOptions(pane)
  if manager.StyleFill then manager:StyleFill(demoShade,'window',.96) end
  local demoText=caption(demoBG,'12,840',28,{1,.65,.32},'keep')
  demoText:SetPoint('CENTER')
+ local normalPreview=caption(demoBG,'1,284',21,{1,.65,.32},'keep')
+ normalPreview:SetPoint('TOP',demoBG,'TOP',0,-1)
+ local criticalPreview=caption(demoBG,'12,840',27,{1,.85,.15},'keep')
+ criticalPreview:SetPoint('TOP',demoBG,'TOP',0,-28)
  local previewCurrent=button(pane,'PREVIEW CURRENT',139,33,function()
   if manager.PreviewOne then manager:PreviewOne(manager:SelectedId()) end
  end)
@@ -186,15 +205,38 @@ function manager:BuildStyleOptions(pane)
     values[key].text:SetText(values[key].format(s[key]))
    else bar._text:SetText(s[key] and 'ON' or 'OFF') end
   end
-  for key,buttonsForKey in pairs(colorButtons) do
-   for i,b in ipairs(buttonsForKey) do
-    b._mark:SetAlpha(colorEquals(s[key],palette[i].color) and 1 or 0)
+  local deal=manager:SelectedId()=='damageDeal'
+  showRow(normalRow,deal,-362)
+  showRow(criticalRow,deal,-425)
+  showRow(textRow,not deal,-362)
+  showRow(borderRow,true,deal and -488 or -439)
+  -- A compact paired preview displays both damage colors simultaneously.
+  demoBG:ClearAllPoints()
+  demoBG:SetPoint('TOPLEFT',pane,'TOPLEFT',486,deal and -558 or -501)
+  demoBG:SetSize(232,deal and 62 or 78)
+  previewCurrent:ClearAllPoints()
+  previewCurrent:SetPoint('TOPLEFT',pane,'TOPLEFT',489,deal and -635 or -596)
+  demoText:SetShown(not deal)
+  normalPreview:SetShown(deal)
+  criticalPreview:SetShown(deal)
+  for key,row in pairs(colorButtons) do
+   for i,b in ipairs(row.buttons) do
+    local selectedColor=s[key]
+    b._mark:SetAlpha(type(selectedColor)=='table' and colorEquals(selectedColor,palette[i].color) and 1 or 0)
    end
   end
-  -- The live preview is sourced from the shared Settings > Fonts configuration.
+  -- Keep the live examples in sync with the global Settings > Fonts values.
   manager:ApplyCombatFont(demoText,true)
   demoText:SetTextColor(s.textColor[1],s.textColor[2],s.textColor[3])
   demoText:SetAlpha(s.opacity)
+  manager:ApplyCombatFont(normalPreview,false)
+  manager:ApplyCombatFont(criticalPreview,true)
+  if deal then
+   normalPreview:SetTextColor(s.normalDamageColor[1],s.normalDamageColor[2],s.normalDamageColor[3])
+   criticalPreview:SetTextColor(s.criticalDamageColor[1],s.criticalDamageColor[2],s.criticalDamageColor[3])
+  end
+  normalPreview:SetAlpha(s.opacity)
+  criticalPreview:SetAlpha(s.opacity)
   demoShade:SetAlpha(s.backgroundEnabled and .96 or .42)
   refreshing=false
   if manager.ApplyFrameTheme then manager:ApplyFrameTheme() end
