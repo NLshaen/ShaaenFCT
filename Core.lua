@@ -2565,6 +2565,13 @@ local function createWindow()
   _G.ShaaenFCTProfiles:BuildOptions(profilesPane,currentUISkin,function()
    if _G.ShaaenFCTFrameManager then _G.ShaaenFCTFrameManager:Refresh() end
    if db.damageSource=='player' then enableNative() else disableNative() end
+  end,function(key)
+   if UI_COLOR_STYLES[key] then
+    applyUISkin()
+    if refreshStyle then refreshStyle() end
+   end
+  end,function(fs,size)
+   setFont(fs,size,db.uiFont or defaultUIFont)
   end)
  end
  -- ABOUT / separate from Help for a clean sidebar navigation.

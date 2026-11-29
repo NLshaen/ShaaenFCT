@@ -46,6 +46,17 @@ local function scalar(value,kind,field)
  end
  return nil
 end
+-- Global UI graphic theme is shared with Settings > Style, not a separate
+-- profile-specific skin. Saved snapshots already include uiColorStyle.
+function profile:GetGlobalStyle()
+ return db and themes[db.uiColorStyle] and db.uiColorStyle or 'ember'
+end
+function profile:SetGlobalStyle(key)
+ if not db then return false,'SavedVariables not initialized' end
+ if not themes[key] then return false,'Unknown global graphic style' end
+ db.uiColorStyle=key
+ return true
+end
 function profile:Configure(settings,template,limits)
  if type(settings)~='table' then return end
  db=settings;defaults=template;ranges=limits
