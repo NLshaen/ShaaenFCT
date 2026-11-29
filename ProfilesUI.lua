@@ -1,4 +1,5 @@
--- Profiles page: saved named presets and safe user-initiated copy/paste sharing.
+-- Profiles page: named presets and safe copy/paste sharing.
+-- UI themes are configured exclusively under Settings > Style.
 local service=_G.ShaaenFCTProfiles
 if not service then return end
 local function fill(tex,c,alpha)
@@ -12,17 +13,10 @@ local function caption(parent,textValue,sz,x,y)
  f:SetText(textValue)
  return f
 end
-function service:BuildOptions(pane,skin,afterLoad,afterThemeChange,styleFont)
+function service:BuildOptions(pane,skin,afterLoad,styleFont)
  if not pane or pane._profilesReady then return end
  pane._profilesReady=true
- -- The two pages have distinct parents: widgets hidden in SAVE & SHARE must
- -- not overlay the global theme cards, or steal their clicks.
- local savePage=CreateFrame('Frame',nil,pane)
- savePage:SetAllPoints(pane)
- local stylePage=CreateFrame('Frame',nil,pane)
- stylePage:SetAllPoints(pane)
- stylePage:Hide()
- local contentParent=savePage
+ local contentParent=pane
  local tintables={}
  local fontTargets={}
  local function uiFont(fs,size)
@@ -55,11 +49,11 @@ function service:BuildOptions(pane,skin,afterLoad,afterThemeChange,styleFont)
   b._text=text
   return b
  end
- local head=label('PROFILE  /  SAVE & SHARE',20,220,-145,true)
- label('Save the active configuration, load a saved profile, or share a text code.',12,220,-174)
+ local head=label('PROFILE  /  SAVE & SHARE',20,220,-123,true)
+ label('Save the active configuration, load a saved profile, or share a text code.',12,220,-152)
  label('PROFILE NAME',12,220,-220,true)
- local name=CreateFrame('EditBox',nil,savePage)
- name:SetPoint('TOPLEFT',savePage,'TOPLEFT',220,-239);name:SetSize(485,28)
+ local name=CreateFrame('EditBox',nil,pane)
+ name:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-239);name:SetSize(485,28)
  name:SetAutoFocus(false);uiFont(name,13)
  name:SetTextColor(1,.93,.83);name:SetText(service:GetActiveName())
  if name.SetMaxLetters then name:SetMaxLetters(32) end
@@ -145,7 +139,7 @@ function service:BuildOptions(pane,skin,afterLoad,afterThemeChange,styleFont)
  dropdownArrow:SetPoint('RIGHT',pick,'RIGHT',-14,0)
  dropdownArrow:SetText('▼')
  dropdownArrow:SetTextColor(.95,.78,.51)
- dropdownMenu=CreateFrame('Frame',nil,savePage)
+ dropdownMenu=CreateFrame('Frame',nil,pane)
  dropdownMenu:SetPoint('TOPLEFT',pick,'BOTTOMLEFT',0,-2)
  dropdownMenu:SetSize(485,176)
  if dropdownMenu.SetFrameLevel then
@@ -198,11 +192,11 @@ function service:BuildOptions(pane,skin,afterLoad,afterThemeChange,styleFont)
   if dropdownMenu:IsShown() then dropdownMenu:Hide()
   else offset=0;renderOptions();dropdownMenu:Show() end
  end)
- savePage:SetScript('OnHide',function() dropdownMenu:Hide() end)
+ pane:SetScript('OnHide',function() dropdownMenu:Hide() end)
  dropdownMenu:Hide()
  label('SHARE CODE   /   CTRL+C TO COPY  ·  CTRL+V TO PASTE',12,220,-438,true)
- local scroll=CreateFrame('ScrollFrame',nil,savePage,'UIPanelScrollFrameTemplate')
- scroll:SetPoint('TOPLEFT',savePage,'TOPLEFT',220,-457);scroll:SetSize(472,162)
+ local scroll=CreateFrame('ScrollFrame',nil,pane,'UIPanelScrollFrameTemplate')
+ scroll:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-457);scroll:SetSize(472,162)
  local input=CreateFrame('EditBox',nil,scroll)
  input:SetMultiLine(true);input:SetAutoFocus(false)
  uiFont(input,11)
@@ -210,7 +204,7 @@ function service:BuildOptions(pane,skin,afterLoad,afterThemeChange,styleFont)
  if input.SetMaxLetters then input:SetMaxLetters(33000) end
  if input.SetTextInsets then input:SetTextInsets(6,6,6,6) end
  scroll:SetScrollChild(input)
- local backdrop=savePage:CreateTexture(nil,'BACKGROUND')
+ local backdrop=pane:CreateTexture(nil,'BACKGROUND')
  backdrop:SetPoint('TOPLEFT',scroll,'TOPLEFT',-4,3)
  backdrop:SetPoint('BOTTOMRIGHT',scroll,'BOTTOMRIGHT',4,-3)
  tintables[#tintables+1]={bg=backdrop}
@@ -237,91 +231,13 @@ function service:BuildOptions(pane,skin,afterLoad,afterThemeChange,styleFont)
   if ok then selected=name:GetText():match('^%s*(.-)%s*$');refresh() end
  end)
  label('Import only saves the profile. Choose LOAD + RELOAD to apply it.',11,220,-685)
- -- Settings > Style and PROFILE > GLOBAL STYLE edit one SavedVariable.
- -- Save/Share exports already contain uiColorStyle, so loading an imported
- -- profile automatically restores the same palette on the next UI reload.
- contentParent=stylePage
- label('GLOBAL GRAPHIC STYLE',20,220,-153,true)
- label('Choose an interface color theme. Settings > Style stays synchronized.',12,220,-186)
- local themeCards={}
- local entries={
-  {'ember','EMBER ORANGE','Charcoal and warm orange highlights'},
-  {'glacier','GLACIER BLUE','Deep navy panels and cool blue accents'},
-  {'emerald','EMERALD','Forest-inspired greens and jade accents'},
-  {'amethyst','AMETHYST','Violet and plum highlights'},
-  {'graphite','GRAPHITE','Neutral monochrome white and grey'},
- }
- local swatchColors={ember={1,.59,.30},glacier={.34,.72,1},emerald={.33,.87,.62},
-  amethyst={.78,.58,1},graphite={.84,.87,.92}}
- for i,entry in ipairs(entries) do
-  local key,title,desc=entry[1],entry[2],entry[3]
-  local y=-229-(i-1)*79
-  local card=button('',220,y,485,function()
-   local ok,message=service:SetGlobalStyle(key)
-   if not ok then return end
-   if type(afterThemeChange)=='function' then afterThemeChange(key) end
-   if service._profilesRefresh then service._profilesRefresh() else refresh() end
-  end)
-  card:SetHeight(68)
-  local accentLine=card:CreateTexture(nil,'ARTWORK')
-  accentLine:SetPoint('TOPLEFT',card,'TOPLEFT',0,0)
-  accentLine:SetPoint('BOTTOMLEFT',card,'BOTTOMLEFT',0,0)
-  accentLine:SetWidth(4)
-  local titleText=card:CreateFontString(nil,'OVERLAY','GameFontNormal')
-  titleText:SetPoint('TOPLEFT',card,'TOPLEFT',17,-11)
-  -- WoW Forever requires a valid font before FontString:SetText().
-  uiFont(titleText,13)
-  titleText:SetText(title)
-  local detail=card:CreateFontString(nil,'OVERLAY','GameFontNormal')
-  detail:SetPoint('TOPLEFT',card,'TOPLEFT',17,-38)
-  uiFont(detail,11)
-  detail:SetText(desc)
-  local swatch=card:CreateTexture(nil,'ARTWORK')
-  swatch:SetPoint('RIGHT',card,'RIGHT',-18,0)
-  swatch:SetSize(33,33)
-  themeCards[#themeCards+1]={key=key,card=card,title=titleText,detail=detail,
-   accentLine=accentLine,swatch=swatch}
- end
- label('This style affects the addon UI, not combat text colors or frame positions.',11,220,-644)
- label('SAVE & SHARE includes the active graphic theme in the exported profile.',11,220,-665)
- -- Upper sub-navigation mirrors the Settings and FRAME tab bars.
- contentParent=pane
- local selectPage
- local saveTab=button('SAVE & SHARE',220,-101,236,function() selectPage('save') end)
- local styleTab=button('GLOBAL STYLE',469,-101,236,function() selectPage('style') end)
- local activePage='save'
- local function refreshPage()
-  if activePage=='save' then savePage:Show();stylePage:Hide()
-  else savePage:Hide();stylePage:Show() end
-  local s=currentSkin()
-  for _,tab in ipairs({{saveTab,'save'},{styleTab,'style'}}) do
-   local selected=activePage==tab[2]
-   tab[1]._selected=selected
-   fill(tab[1]._shade,selected and s.sidebar or s.button,.98)
-  end
-  local current=service:GetGlobalStyle()
-  for _,item in ipairs(themeCards) do
-   local active=item.key==current
-   fill(item.swatch,swatchColors[item.key])
-   fill(item.accentLine,active and s.accent or s.button)
-   local color=active and s.soft or {.89,.91,.95}
-   item.title:SetTextColor(color[1],color[2],color[3])
-   item.detail:SetTextColor(.69,.74,.80)
-   item.card._selected=active
-   fill(item.card._shade,active and s.sidebar or s.button,.98)
-  end
- end
- selectPage=function(page)
-  activePage=page
-  if service._profilesRefresh then service._profilesRefresh() else refresh() end
- end
+ -- Only SAVE & SHARE belongs to PROFILE. Graphic theme editing lives
+ -- exclusively in Settings > Style; saved profiles still capture that setting.
  local function fullRefresh()
   refresh()
-  -- The UI font is shared with Settings > Fonts, not hard-coded separately.
   if styleFont then
    for _,target in ipairs(fontTargets) do styleFont(target.fs,target.size) end
   end
-  refreshPage()
  end
  self._profilesRefresh=fullRefresh
  fullRefresh()
