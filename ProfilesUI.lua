@@ -52,6 +52,7 @@ function service:BuildOptions(pane,skin,afterLoad,afterThemeChange,styleFont)
   b:SetScript('OnLeave',function() fill(shade,b._selected and currentSkin().sidebar or currentSkin().button,.96) end)
   tintables[#tintables+1]={bg=shade,label=text}
   b._shade=shade
+  b._text=text
   return b
  end
  local head=label('PROFILE  /  SAVE & SHARE',20,220,-145,true)
@@ -60,7 +61,7 @@ function service:BuildOptions(pane,skin,afterLoad,afterThemeChange,styleFont)
  local name=CreateFrame('EditBox',nil,savePage)
  name:SetPoint('TOPLEFT',savePage,'TOPLEFT',220,-239);name:SetSize(485,28)
  name:SetAutoFocus(false);uiFont(name,13)
- name:SetTextColor(1,.93,.83);name:SetText('My profile')
+ name:SetTextColor(1,.93,.83);name:SetText(service:GetActiveName())
  if name.SetMaxLetters then name:SetMaxLetters(32) end
  if name.SetTextInsets then name:SetTextInsets(9,8,0,0) end
  name:SetScript('OnEscapePressed',function(self)self:ClearFocus()end)
@@ -75,28 +76,23 @@ function service:BuildOptions(pane,skin,afterLoad,afterThemeChange,styleFont)
  end
  local selected=nil
  local deleteConfirm=nil
- local selectedLabel=label('SAVED PROFILES: NONE',12,220,-338,true)
+ local activeLabel=label('CURRENT PROFILE: '..service:GetActiveName(),11,220,-194,true)
+ label('SELECTED PROFILE',12,220,-338,true)
+ local dropdownText,dropdownMenu,renderOptions
  local function names() return service:Names() end
- local function choose(delta)
-  local all=names()
-  deleteConfirm=nil
-  if #all==0 then selected=nil;selectedLabel:SetText('SAVED PROFILES: NONE');return end
-  local index=1
-  for i,n in ipairs(all) do if n==selected then index=i;break end end
-  index=((index-1+delta)%#all)+1
-  selected=all[index];selectedLabel:SetText('SELECTED: '..selected..'  ('..index..'/'..#all..')')
-  name:SetText(selected)
- end
  local function refresh()
   local all=names()
-  if #all==0 then selected=nil;selectedLabel:SetText('SAVED PROFILES: NONE')
-  else
-   local found=false
-   for _,n in ipairs(all) do if n==selected then found=true;break end end
-   if not found then selected=all[1] end
-   for i,n in ipairs(all) do if n==selected then
-    selectedLabel:SetText('SELECTED: '..n..'  ('..i..'/'..#all..')');break end end
+  local found=false
+  for _,n in ipairs(all) do if n==selected then found=true;break end end
+  if not found then
+   local current=service:GetActiveName()
+   selected=nil
+   for _,n in ipairs(all) do if n==current then selected=n;break end end
+   if not selected then selected=all[1] end
   end
+  activeLabel:SetText('CURRENT PROFILE: '..service:GetActiveName())
+  if dropdownText then dropdownText:SetText(selected or 'No saved profiles') end
+  if dropdownMenu and dropdownMenu:IsShown() and renderOptions then renderOptions() end
   for _,item in ipairs(tintables) do
    local s=currentSkin()
    if item.bg then fill(item.bg,s.button,.97) end
@@ -128,10 +124,76 @@ function service:BuildOptions(pane,skin,afterLoad,afterThemeChange,styleFont)
   end
   local ok,msg=service:Delete(selected);notice(msg,not ok)
   deleteConfirm=nil
-  if ok then selected=nil;refresh() end
+  if ok then selected=nil;name:SetText(service:GetActiveName());refresh() end
  end)
- button('PREVIOUS',220,-361,150,function()choose(-1)end)
- button('NEXT',382,-361,150,function()choose(1)end)
+ -- The selected profile is a proper dropdown, not Previous / Next buttons.
+ -- A small wheel-scrollable menu supports all 30 saved profiles without
+ -- extending the settings window or obscuring controls when closed.
+ local pick=button('Choose saved profile  ▼',220,-358,485,function() end)
+ dropdownText=pick._text
+ -- The helper creates its own FontString but does not assign it to the button.
+ if not dropdownText then
+  dropdownText=pick:CreateFontString(nil,'OVERLAY','GameFontNormal')
+  uiFont(dropdownText,12)
+  dropdownText:SetPoint('LEFT',pick,'LEFT',11,0)
+ end
+ dropdownText:ClearAllPoints();dropdownText:SetPoint('LEFT',pick,'LEFT',13,0)
+ dropdownText:SetText(selected or 'Choose saved profile')
+ dropdownMenu=CreateFrame('Frame',nil,savePage)
+ dropdownMenu:SetPoint('TOPLEFT',pick,'BOTTOMLEFT',0,-2)
+ dropdownMenu:SetSize(485,176)
+ if dropdownMenu.SetFrameLevel then
+  local level=pick.GetFrameLevel and pick:GetFrameLevel() or 1
+  dropdownMenu:SetFrameLevel((type(level)=='number' and level or 1)+35)
+ end
+ local menuBG=dropdownMenu:CreateTexture(nil,'BACKGROUND');menuBG:SetAllPoints()
+ fill(menuBG,currentSkin().sidebar,.99)
+ local rows={}
+ local offset=0
+ for i=1,6 do
+  local row=CreateFrame('Button',nil,dropdownMenu)
+  row:SetPoint('TOPLEFT',dropdownMenu,'TOPLEFT',5,-5-(i-1)*28)
+  row:SetSize(475,27)
+  local bg=row:CreateTexture(nil,'BACKGROUND');bg:SetAllPoints()
+  local text=row:CreateFontString(nil,'OVERLAY','GameFontNormal')
+  uiFont(text,12)
+  text:SetPoint('LEFT',row,'LEFT',11,0)
+  rows[i]={button=row,label=text,bg=bg}
+  row:SetScript('OnEnter',function() fill(bg,currentSkin().hover,.98) end)
+  row:SetScript('OnLeave',function() fill(bg,currentSkin().button,.99) end)
+ end
+ renderOptions=function()
+  local available=names()
+  offset=math.max(0,math.min(offset,math.max(0,#available-#rows)))
+  for i,row in ipairs(rows) do
+   local chosen=available[offset+i]
+   if chosen then
+    row.button:Show()
+    row.label:SetText(chosen)
+    local c=chosen==selected and currentSkin().soft or {.91,.93,.96}
+    row.label:SetTextColor(c[1],c[2],c[3])
+    fill(row.bg,currentSkin().button,.99)
+    row.button:SetScript('OnClick',function()
+     selected=chosen
+     deleteConfirm=nil
+     name:SetText(chosen)
+     dropdownMenu:Hide()
+     refresh()
+    end)
+   else row.button:Hide() end
+  end
+ end
+ if dropdownMenu.EnableMouseWheel then dropdownMenu:EnableMouseWheel(true) end
+ dropdownMenu:SetScript('OnMouseWheel',function(_,delta)
+  offset=offset-(delta>0 and 1 or -1)
+  renderOptions()
+ end)
+ pick:SetScript('OnClick',function()
+  if dropdownMenu:IsShown() then dropdownMenu:Hide()
+  else offset=0;renderOptions();dropdownMenu:Show() end
+ end)
+ savePage:SetScript('OnHide',function() dropdownMenu:Hide() end)
+ dropdownMenu:Hide()
  label('SHARE CODE   /   CTRL+C TO COPY  ·  CTRL+V TO PASTE',12,220,-438,true)
  local scroll=CreateFrame('ScrollFrame',nil,savePage,'UIPanelScrollFrameTemplate')
  scroll:SetPoint('TOPLEFT',savePage,'TOPLEFT',220,-457);scroll:SetSize(472,162)
