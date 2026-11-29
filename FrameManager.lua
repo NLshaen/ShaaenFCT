@@ -30,7 +30,7 @@ local function defaultStyle(item)
   -- The nameplate Damage Deal channel has separate normal/critical colors.
   -- Other channels use the single textColor option.
   normalDamageColor=item.key=='damageDeal' and copyColor(item.color) or nil,
-  criticalDamageColor=item.key=='damageDeal' and {1,.86,.12} or nil,
+  criticalDamageColor=item.key=='damageDeal' and {1,1,0} or nil,
  }
 end
 for _,item in ipairs(definitions) do
@@ -175,6 +175,14 @@ function manager:Configure(db)
    -- Migrate existing profiles without discarding their old chosen color.
    for _,key in ipairs({'normalDamageColor','criticalDamageColor'}) do
     local saved=type(style[key])=='table' and style[key] or priorTextColor or template[key]
+    -- Upgrade the exact former default yellow to Blizzard's clear #FFFF00.
+    -- Never replace a genuinely customized RGB critical color.
+    if key=='criticalDamageColor' and type(saved)=='table'
+       and math.abs((saved[1] or 0)-1)<.001
+       and math.abs((saved[2] or 0)-.86)<.001
+       and math.abs((saved[3] or 0)-.12)<.001 then
+     saved=template[key]
+    end
     style[key]={
      limit(saved[1],0,1,template[key][1]),
      limit(saved[2],0,1,template[key][2]),

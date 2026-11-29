@@ -246,6 +246,17 @@ local function build()
  p:Hide()
  return p
 end
+function manager:CloseFrameColorPicker(cancel)
+ if popup and popup:IsShown() then
+  local callback=popup._callback
+  local previous=popup._previous
+  popup._callback=nil
+  popup:Hide()
+  if cancel and callback and previous then
+   callback({previous[1],previous[2],previous[3]})
+  end
+ end
+end
 function manager:OpenFrameColorPicker(value,onChange)
  if type(value)~='table' or type(onChange)~='function' then return end
  if not popup then popup=build() end

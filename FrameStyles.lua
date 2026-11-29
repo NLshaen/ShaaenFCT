@@ -5,6 +5,7 @@ if not manager then return end
 
 local palette={
  {name='Orange', color={1,.69,.32}},
+ {name='Blizzard Crit Yellow', color={1,1,0}},
  {name='White', color={1,1,1}},
  {name='Red', color={1,.27,.24}},
  {name='Green', color={.30,1,.44}},
@@ -114,7 +115,10 @@ function manager:BuildStyleOptions(pane)
   if presetPopup:IsShown() then presetPopup:Hide() else presetPopup:Show() end
  end)
  presetPopup:Hide()
- pane:SetScript('OnHide',function() presetPopup:Hide() end)
+ pane:SetScript('OnHide',function()
+  presetPopup:Hide()
+  if manager.CloseFrameColorPicker then manager:CloseFrameColorPicker(true) end
+ end)
  local sharedTitle=caption(pane,'TYPOGRAPHY  /  SETTINGS > FONTS',12,{1,.70,.40})
  sharedTitle:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-438)
  local sharedHint=caption(pane,'Fonts and outline: globally shared',11)
@@ -143,7 +147,7 @@ function manager:BuildStyleOptions(pane)
   local row={label=name,buttons={}}
   for i,choice in ipairs(palette) do
    local b=CreateFrame('Button',nil,pane)
-   b:SetSize(29,29);b:SetPoint('TOPLEFT',pane,'TOPLEFT',489+(i-1)*36,y-23)
+   b:SetSize(26,26);b:SetPoint('TOPLEFT',pane,'TOPLEFT',489+(i-1)*28,y-23)
    local swatch=b:CreateTexture(nil,'ARTWORK');swatch:SetAllPoints()
    tint(swatch,choice.color)
    local mark=caption(b,'*',20,{0,0,0},'keep');mark:SetPoint('CENTER')
@@ -155,6 +159,23 @@ function manager:BuildStyleOptions(pane)
     local st=current();return st and st[key] and colorEquals(st[key],choice.color) end) end
    row.buttons[i]=b
   end
+  -- Original color-picker popup with HSV square, hue, HEX, RGB, live preview,
+  -- previous/new colors, Cancel and recent swatches (inspired by EllesmereUI).
+  local custom=CreateFrame('Button',nil,pane)
+  custom:SetSize(34,26);custom:SetPoint('TOPLEFT',pane,'TOPLEFT',689,y-23)
+  local customFill=custom:CreateTexture(nil,'BACKGROUND');customFill:SetAllPoints()
+  local customText=caption(custom,'RGB',10,{1,1,1},'keep')
+  customText:SetPoint('CENTER')
+  custom:SetScript('OnClick',function()
+   local style=current()
+   if style and type(style[key])=='table' and manager.OpenFrameColorPicker then
+    manager:OpenFrameColorPicker(style[key],function(c) save(key,c) end)
+   end
+  end)
+  custom:SetScript('OnEnter',function(self) self:SetAlpha(.77) end)
+  custom:SetScript('OnLeave',function(self) self:SetAlpha(1) end)
+  if manager.StyleSwatch then manager:StyleSwatch(custom,function()return false end) end
+  row.custom=custom;row.customFill=customFill
   colorButtons[key]=row
   return row
  end
@@ -164,9 +185,11 @@ function manager:BuildStyleOptions(pane)
  local function showRow(row,visible,y)
   if visible then row.label:Show() else row.label:Hide() end
   if y then row.label:ClearAllPoints();row.label:SetPoint('TOPLEFT',pane,'TOPLEFT',489,y) end
+  row.custom:SetShown(visible)
+  if y then row.custom:ClearAllPoints();row.custom:SetPoint('TOPLEFT',pane,'TOPLEFT',689,y-23) end
   for i,b in ipairs(row.buttons) do
    if visible then b:Show() else b:Hide() end
-   if y then b:ClearAllPoints();b:SetPoint('TOPLEFT',pane,'TOPLEFT',489+(i-1)*36,y-23) end
+   if y then b:ClearAllPoints();b:SetPoint('TOPLEFT',pane,'TOPLEFT',489+(i-1)*28,y-23) end
   end
  end
 
@@ -221,6 +244,7 @@ function manager:BuildStyleOptions(pane)
   normalPreview:SetShown(deal)
   criticalPreview:SetShown(deal)
   for key,row in pairs(colorButtons) do
+   if type(s[key])=='table' then tint(row.customFill,s[key]) end
    for i,b in ipairs(row.buttons) do
     local selectedColor=s[key]
     b._mark:SetAlpha(type(selectedColor)=='table' and colorEquals(selectedColor,palette[i].color) and 1 or 0)
