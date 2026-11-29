@@ -212,8 +212,14 @@ local function makeFrame(item)
   local x,y=self:GetCenter()
   local px,py=UIParent:GetCenter()
   if type(x)=='number' and type(y)=='number' and type(px)=='number' and type(py)=='number' then
-   c.x=limit(math.floor((x-px)+.5),-1500,1500,0)
-   c.y=limit(math.floor((y-py)+.5),-1000,1000,0)
+   local newX=limit(math.floor((x-px)+.5),-1500,1500,0)
+   local newY=limit(math.floor((y-py)+.5),-1000,1000,0)
+   if item.key=='damageDeal' then
+    -- Dragging the editor proxy adjusts the in-combat nameplate offset too.
+    c.nameplateX=limit((c.nameplateX or 0)+(newX-c.x),-250,250,0)
+    c.nameplateY=limit((c.nameplateY or 0)+(newY-c.y),-250,250,0)
+   end
+   c.x=newX;c.y=newY
   end
   positionFrame(self,c)
   if refresh then refresh() end
@@ -436,7 +442,11 @@ function manager:BuildOptions(pane)
    for _,def in ipairs(definitions) do
     if def.key==selected then selectedText:SetText('SELECTED: '..def.name) end
    end
+   labels.x:SetText(selected=='damageDeal' and 'Nameplate X' or 'Horizontal X')
+   labels.y:SetText(selected=='damageDeal' and 'Nameplate Y' or 'Vertical Y')
    for k,slider in pairs(controls) do
+    if k=='x' then slider:SetMinMaxValues(selected=='damageDeal' and -250 or -750,selected=='damageDeal' and 250 or 750) end
+    if k=='y' then slider:SetMinMaxValues(selected=='damageDeal' and -250 or -550,selected=='damageDeal' and 250 or 550) end
     local v=(selected=='damageDeal' and (k=='x' or k=='y'))
       and c[k=='x' and 'nameplateX' or 'nameplateY'] or c[k]
     slider:SetValue(v);numbers[k]:SetText(k=='scale' and string.format('%.2fx',v) or tostring(v))
