@@ -1,3 +1,14 @@
+ShaaenFCT v0.7.48 | FRAME dropdown/style cleanup (local, no push)
+
+- Overkill animation selector has a right-aligned dropdown arrow like Fonts.
+- General toggle reads: Add Combat Log Filter "ShaaenFCT".
+- FRAME has consistent Settings header, theme and two caret dropdowns:
+  STYLE > Animation Preset and GLOBAL > Choose Source.
+- FRAME > STYLE no longer offers Border color. Editor guide borders use
+  channel default colors; old profile border colors are ignored on import.
+- The PREVIEW CURRENT button has been reduced from 139x33 to 83x20.
+- Previous FRAME routing, damage colors and profiles are unchanged.
+
 ShaaenFCT v0.7.48 | PROFILE / Overkill changes (local, no push)
 =================================================================
 - PROFILE NAME now shows the current profile (last saved or loaded); CURRENT

@@ -1,8 +1,31 @@
+# Latest local fixes — FRAME dropdowns, style and preview (v0.7.48, no push)
+
+- **Settings > General > Overkill Animation Preset** has a separate right-aligned
+  dropdown caret, matching the Fonts picker and remaining aligned with a changed
+  interface font. Preset selection is unchanged (Arc / Popup / Float / Bounce / POW).
+- **Settings > General > Combat Log** now labels the switch **Add Combat Log
+  Filter "ShaaenFCT"**. The separate create/update button remains available.
+- **Settings > FRAME** uses the same title, subtitle, separators, active accent,
+  theme colors and UI typography as the other Settings pages. STYLE animation
+  and GLOBAL source menus have proper right-side carets and actual selection lists.
+- The **Border color** palette has been removed from all five FRAME styles.
+  Editor guide borders use fixed per-channel colors; the Preview border ON/OFF
+  switch remains. Previous border-color settings are dropped from SavedVariables
+  on configuration and omitted from profile exports. Old share codes containing
+  the field can still be imported, but the value is ignored.
+- The **PREVIEW CURRENT** button is 40% smaller (139×33 → 83×20 pixels).
+  Its text stays visible; gameplay combat-text font sizes are unaffected.
+
+All work is in separate local commits, without tag, GitHub push, or release.
+Validation is local Lua syntax and mock UI/profiles tests; test in WoW Forever.
+
+---
+
 ## Damage Deal: normal and critical text colors (local fix, no push)
 
 In `/sfct` > **Settings > FRAME > STYLE > DEAL**, the right column now has
 **Normal damage color** and **Critical damage color** swatch palettes, plus
-an independent **Border color** option. Both damage types are shown in the
+both colors configured separately. Both damage types are shown in the
 live preview using the shared Settings > Fonts values.
 
 The chosen colors affect Coverage text attached to target nameplates. The
@@ -23,7 +46,7 @@ Future commits add native FCT fixes, frame controls and a combat-log filter. Thi
 Open `/sfct` > Settings > FRAME. Three internal panels are available:
 
 - **ANCHORS**: toggle each of the five channels, lock/unlock drag, adjust X/Y and scale, or reset positions.
-- **STYLE**: select Damage Deal, Healing Received, Damage Received, Ability or Extra, then set its own font from SharedMedia, size (10–70), outline ON/OFF, opacity (30–100%), frame width and height, preview background, text color palette and border color palette. The sample updates when a value changes. Use **PREVIEW CURRENT** to produce a sample in its on-screen anchor.
+- **STYLE**: select Damage Deal, Healing Received, Damage Received, Ability or Extra, then set its own animation preset, opacity (30–100%), anchor width and height, preview background and text color palettes. Fonts, font size and outline come from Settings > Fonts. The sample updates when a value changes. Use **PREVIEW CURRENT** to produce a sample in its on-screen anchor.
 - **GLOBAL**: copy the currently selected visual style to all five frames, restore all frame appearance defaults, trigger sample text on all frames, and lock or unlock the frames together. Neither copying nor resetting the visual styles overwrites saved frame positions.
 
 All settings persist in `shaaenFCTDB.frameAnchors.<channel>.style`. Existing installations gain the new defaults without losing X/Y or enable values. Fonts must exist in Blizzard or an installed font-media package; no third-party font files are included.
@@ -40,7 +63,7 @@ without reloading. FRAME has no separate theme selector: the existing global
 `uiColorStyle` setting is the single source of truth.
 
 This affects the configuration UI only. The five combat frames retain their
-individual `textColor`, `borderColor`, fonts, alpha, positions and sizes.
+individual combat-text colors, opacity, positions and sizes.
 No changes were made to game combat detection or native Blizzard FCT CVars.
 
 **No push, tag or release**. Syntax and mocked UI/theme tests passed; WoW Forever
