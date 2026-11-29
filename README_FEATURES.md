@@ -108,9 +108,9 @@ Frames stay invisible during combat; guides only appear in FRAME edit mode.
 Protected WoW Forever combat amounts are never converted or inspected to
 select an animation. Damage Deal stays anchored on the target's nameplate.
 
-## PROFILES: save, load, copy/paste
+## PROFILE: save, load, copy/paste and global graphic style
 
-Choose **PROFILES** in the left sidebar (immediately below Animation).
+Choose **PROFILE** in the left sidebar (immediately below Animation).
 Use **SAVE CURRENT** to save the current addon and frame settings under a
 name. Choose a saved profile with Previous / Next, then **LOAD + RELOAD**
 for it to become active. Loading is refused in combat. **DELETE PROFILE**
@@ -128,3 +128,24 @@ window's current menu selection, protected combat values and other runtime
 state. Named profiles are stored in the addon SavedVariables, max 30 profiles.
 A full client `/reload` is required when activating a profile to recreate all
 UI sliders, font selectors and native FCT settings consistently.
+
+
+## PROFILE > GLOBAL STYLE + guild beta testers (local, no push)
+
+The left sidebar is named **PROFILE** (singular). Its **SAVE & SHARE**
+page retains saved named configurations and safe `SFC1:` copy/paste codes.
+The separate **GLOBAL STYLE** subtab offers the same five graphical UI
+themes as **Settings > Style**: Ember Orange, Glacier Blue, Emerald,
+Amethyst and Graphite. Both sections share `uiColorStyle`; selecting a
+theme updates the open interface immediately, including FRAME theme
+controls, without modifying individual combat-text colors or positioning.
+
+Exporting a profile already includes the selected global graphic style.
+Loading a saved/imported profile restores it after the normal `/reload`.
+The PROFILE UI also respects the global interface font.
+
+**HELP > MY GUILD / BETA TESTERS** and **ABOUT > MY GUILD** credit
+**Cyradis**, with thanks for in-game debugging assistance.
+
+These changes are local commits only. Lua syntax and mocked PROFILE UI
+tests pass; gameplay and visual alignment should be checked in WoW Forever.

@@ -513,3 +513,14 @@ v0.7.48 LOCAL (unpublished): Per-frame animation presets + Profiles.
   export a safe SFC1: text code using Ctrl+C and import by Ctrl+V.
 - Import saves without applying; LOAD + RELOAD applies settings outside combat.
 - Export omits private Discord invite and runtime data. No code is executed.
+
+
+v0.7.48 LOCAL (no push): PROFILE layout and graphic themes.
+- The sidebar section is now PROFILE (singular).
+- PROFILE > SAVE & SHARE keeps the safe text export/import and named profiles.
+- PROFILE > GLOBAL STYLE selects Ember Orange, Glacier Blue, Emerald,
+  Amethyst or Graphite; the same live palette as Settings > Style.
+- The selected global theme is included when saving/exporting a profile.
+- HELP > MY GUILD / BETA TESTERS thanks Cyradis for in-game debugging.
+- ABOUT > MY GUILD also shows the Cyradis beta-test credit.
+- No GitHub push, new release or new tag was created.
