@@ -38,6 +38,7 @@ _G.ShaaenFCTToggleSettings=function()
 end
 local fallback=0
 SlashCmdList={SHAAENFCT=function(msg)if msg=='' then fallback=fallback+1 end end}
+assert(loadfile('./LogoAssets.lua'))()
 assert(loadfile('./Integration.lua'))('shaaenFCT')
 local loader,icon
 for _,f in ipairs(frames) do
@@ -51,11 +52,19 @@ end
 assert(icon and icon.scripts.OnClick and icon.w==32)
 local circular,native,square=false,false,false
 for _,f in ipairs(frames) do
- if f.parent==icon and f.texture=='Interface\\AddOns\\ShaaenFCT\\Textures\\MinimapNL' then circular=true end
+ if f.parent==icon and f.texture=='Interface\\AddOns\\ShaaenFCT\\Textures\\NLMinimapEmber.tga' then circular=true end
  if f.parent==icon and f.texture=='Interface\\Minimap\\MiniMap-TrackingBorder' then native=true end
  if f.parent==icon and f.texture=='Interface\\Buttons\\WHITE8X8' then square=true end
 end
 assert(circular and native and not square,'minimap must have circular art, native ring, no square background')
+-- Changing the UI preset updates the minimap artwork in-place, without
+-- changing click/drag behavior or adding another button or icon texture.
+shaaenFCTDB.uiColorStyle='glacier'
+_G.ShaaenFCTRefreshMinimapLogo()
+assert(icon._nlLogoTexture.texture=='Interface\\AddOns\\ShaaenFCT\\Textures\\NLMinimapGlacier.tga')
+_G.ShaaenFCTRefreshMinimapLogo('graphite')
+assert(icon._nlLogoTexture.texture=='Interface\\AddOns\\ShaaenFCT\\Textures\\NLMinimapGraphite.tga')
+
 icon.scripts.OnMouseDown(icon,'LeftButton')
 icon.scripts.OnClick(icon,'LeftButton');assert(open and count==1)
 icon.scripts.OnMouseDown(icon,'LeftButton')

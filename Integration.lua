@@ -179,6 +179,18 @@ local function updateDrag(self)
  placeMinimapButton()
 end
 
+-- Called on login and from Core.lua whenever Settings > Style changes.
+local function refreshMinimapLogo(style)
+ if not minimapButton or not minimapButton._nlLogoTexture then return end
+ local texture=minimapButton._nlLogoTexture
+ if _G.ShaaenFCTLogoAssets then
+  _G.ShaaenFCTLogoAssets:Apply(texture,style or (db() and db().uiColorStyle),'minimap')
+ else
+  texture:SetTexture('Interface\\AddOns\\ShaaenFCT\\Textures\\NLMinimapEmber.tga')
+ end
+end
+_G.ShaaenFCTRefreshMinimapLogo=refreshMinimapLogo
+
 local function createMinimapButton()
  if minimapButton or not Minimap then return end
  local b=CreateFrame('Button','shaaenFCTMinimapButton',Minimap)
@@ -197,7 +209,8 @@ local function createMinimapButton()
  local icon=b:CreateTexture(nil,'ARTWORK')
  icon:SetSize(30,30)
  icon:SetPoint('CENTER',b,'CENTER',0,0)
- icon:SetTexture('Interface\\AddOns\\ShaaenFCT\\Textures\\MinimapNL')
+ b._nlLogoTexture=icon
+ refreshMinimapLogo()
  local border=b:CreateTexture(nil,'OVERLAY')
  border:SetSize(52,52)
  border:SetPoint('CENTER',b,'CENTER',0,0)
