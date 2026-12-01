@@ -38,7 +38,7 @@ local clock=20
 function GetTime()return clock end
 local wallet=10000
 function GetMoney()return wallet end
-function GetSpellInfo(id)if id==12345 then return 'OVERPOWER' end end
+function GetSpellInfo(id)if id==12345 then return 'OVERPOWER' elseif id==2345 then return 'RIPOSTE' elseif id==5678 then return 'ICE LANCE' end end
 function issecretvalue()return false end
 UIParent=CreateFrame('Frame','UIParent')
 local base='./'
@@ -73,6 +73,21 @@ function fm:ShowText(id,value,critical,preview)
  outputs[#outputs+1]={id=id,value=value}
  return original(self,id,value,critical,preview)
 end
+-- Observe real Blizzard button glow hooks as an additional class-neutral source.
+local secureHooks={}
+function ActionButton_ShowOverlayGlow(button) end
+ActionButtonSpellAlertManager={ShowAlert=function()end}
+function hooksecurefunc(target,funcOrHook,hook)
+ if type(target)=='string' then secureHooks[target]=funcOrHook
+ elseif target==ActionButtonSpellAlertManager and funcOrHook=='ShowAlert' then secureHooks.alert=hook
+ else error('unexpected protected hook') end
+end
+local actionSlots={[1]=2345,[2]=5678}
+function GetActionInfo(slot)
+ if actionSlots[slot] then return 'spell',actionSlots[slot] end
+end
+local overlayReady={}
+C_SpellActivationOverlay={IsSpellOverlayed=function(id)return overlayReady[id] == true end}
 assert(loadfile(base..'FrameEventRouter.lua'))('shaaenFCT')
 local router
 for i=#objects,1,-1 do
@@ -122,17 +137,19 @@ assert(#outputs==count,'secret event type must be ignored')
 C_CombatText={GetCurrentEventInfo=function()return secret,'EXECUTE'end}
 fire('COMBAT_TEXT_UPDATE','DAMAGE',12345)
 assert(#outputs==count,'secret fallback event type must be ignored')
-C_CombatText.GetCurrentEventInfo=function()return 'SPELL_ACTIVE',secret end
+C_CombatText.GetCurrentEventInfo=function()return secret end
 fire('COMBAT_TEXT_UPDATE','DAMAGE',secret)
-assert(#outputs==count,'secret spell data must be ignored')
-C_CombatText.GetCurrentEventInfo=function()return 'SPELL_ACTIVE',12345 end
-fire('COMBAT_TEXT_UPDATE','DAMAGE',12345)
+assert(#outputs==count,'non-reactive combat text must not be interpreted as a proc')
+C_CombatText.GetCurrentEventInfo=function()return 'OVERPOWER' end
+fire('COMBAT_TEXT_UPDATE','SPELL_ACTIVE',nil)
 assert(#outputs==count+1 and outputs[#outputs].value=='OVERPOWER',
-       'a public spell returned by the fallback must still work')
+       'Blizzard GetCurrentEventInfo must supply the spell name, NOT an event type')
 count=#outputs
-fire('COMBAT_TEXT_UPDATE','SPELL_ACTIVE',secret)
+fire('COMBAT_TEXT_UPDATE','DAMAGE',secret)
 fire('SPELL_ACTIVATION_OVERLAY_SHOW',secret)
-assert(#outputs==count,'secret spell id must not be inspected')
+assert(#outputs==count+1 and outputs[#outputs].value=='PROC',
+       'secret overlay spell id should produce a generic, confirmed proc')
+count=#outputs
 wallet=secret
 fire('PLAYER_MONEY')
 assert(#outputs==count,'secret money must not be compared')
@@ -140,7 +157,29 @@ assert(#outputs==count,'secret money must not be compared')
 issecretvalue=nil
 C_CombatText.GetCurrentEventInfo=function()return secret,12345 end
 fire('COMBAT_TEXT_UPDATE','DAMAGE',12345)
-assert(#outputs==count,'canaccessvalue must also protect the fallback')
+assert(#outputs==count,'non-SPell_ACTIVE events must never be treated as procs')
+-- A genuine SPELL_ACTIVE with secret data must not be compared to any
+-- string. Native SetText forwarding is permitted when available.
+local secretBefore=#outputs
+C_CombatText.GetCurrentEventInfo=function()return secret end
+fire('COMBAT_TEXT_UPDATE','SPELL_ACTIVE',nil)
+assert(#outputs==secretBefore+1 and outputs[#outputs].id=='ability',
+       'protected reactive combat text must still reach Ability when safe')
+assert(ShaaenFCTAbilityProcStatus().protected>=1)
+-- Some Forever builds reject protected text in FontString:SetText. For that
+-- case the event still confirms a proc, so a plain 'PROC' label is safe.
+local originalSetText=Frame.SetText
+function Frame:SetText(value)
+ if rawequal(value,secret) then error('protected FontString value rejected') end
+ return originalSetText(self,value)
+end
+clock=33
+local priorGeneric=ShaaenFCTAbilityProcStatus().generic
+fire('COMBAT_TEXT_UPDATE','SPELL_ACTIVE',nil)
+assert(ShaaenFCTAbilityProcStatus().generic==priorGeneric+1
+       and outputs[#outputs].value=='PROC',
+       'rejected secret FontString must fall back to confirmed generic proc')
+Frame.SetText=originalSetText
 -- EXTRA's three switches must hide only their own event types. Money's
 -- baseline still advances while hidden, preventing an accumulated payout.
 local extra=db.frameAnchors.extra.style
@@ -171,4 +210,53 @@ assert(#outputs==before+2,'legacy money fallback ignored OFF')
 extra.viewMoneyText=true
 fire('CHAT_MSG_MONEY','Received 50 silver.')
 assert(#outputs==before+3,'legacy money fallback ignored ON')
+-- Proc integration: every class uses the same native FCT and Blizzard glow
+-- pathways, regardless of the currently chosen damage source.
+assert(type(secureHooks.ActionButton_ShowOverlayGlow)=='function'
+ and type(secureHooks.alert)=='function','client ability glow hooks were not installed')
+local procStatus=ShaaenFCTAbilityProcStatus()
+assert(procStatus.buttonHook and procStatus.alertHook and procStatus.overlayQuery)
+assert(router.events.ACTIONBAR_UPDATE_USABLE and router.events.UNIT_AURA
+ and router.events.SPELL_ACTIVATION_OVERLAY_HIDE)
+local start=#outputs
+db.damageSource='player'
+clock=36
+fire('SPELL_ACTIVATION_OVERLAY_GLOW_SHOW',2345)
+assert(#outputs==start+1 and outputs[#outputs].value=='RIPOSTE',
+       'the Blizzard FCT mode must not disable the independent Ability frame')
+fire('SPELL_ACTIVATION_OVERLAY_SHOW',2345)
+assert(#outputs==start+1,'overlay and button glow duplicated a proc')
+clock=38
+C_CombatText.GetCurrentEventInfo=function()return 'ICE LANCE'end
+fire('COMBAT_TEXT_UPDATE','SPELL_ACTIVE',nil)
+assert(#outputs==start+2 and outputs[#outputs].value=='ICE LANCE',
+       'SPELL_ACTIVE without arg2 did not read the public C_CombatText spell')
+C_CombatText=nil
+clock=40
+secureHooks.ActionButton_ShowOverlayGlow({action=1})
+assert(#outputs==start+3 and outputs[#outputs].value=='RIPOSTE',
+       'Blizzard action button glow did not route to Ability')
+secureHooks.alert(ActionButtonSpellAlertManager,{action=1})
+assert(#outputs==start+3,'multiple glow hooks duplicated the same proc')
+clock=43
+fire('ACTIONBAR_UPDATE_USABLE') -- baseline: no overlay
+clock=44;overlayReady[5678]=true
+fire('ACTIONBAR_UPDATE_USABLE')
+assert(#outputs==start+4 and outputs[#outputs].value=='ICE LANCE',
+       'overlay API rising edge did not route action-bar proc')
+clock=45;fire('ACTIONBAR_UPDATE_USABLE')
+assert(#outputs==start+4,'steady overlay state triggered duplicate proc')
+clock=46;overlayReady[5678]=false;fire('ACTIONBAR_UPDATE_USABLE')
+clock=47;overlayReady[5678]=true;fire('UNIT_AURA','player')
+assert(#outputs==start+5 and outputs[#outputs].value=='ICE LANCE',
+       'repeating overlay activation was not detected')
+clock=48;fire('UNIT_AURA','target')
+assert(#outputs==start+5,'other unit auras must not produce player procs')
+clock=49;secureHooks.ActionButton_ShowOverlayGlow({action=secret})
+assert(#outputs==start+5,'secret button slot must not be accessed')
+assert(ShaaenFCTAbilityProcPreview() and outputs[#outputs].value=='PROC PREVIEW',
+       'Ability preview did not use the same emission route')
+db.frameAnchors.ability.enabled=false
+assert(not ShaaenFCTAbilityProcPreview(),'disabled Ability channel should reject preview')
+print('PASS ability proc pathways: source independence, native fallback, glow hooks, public overlay scans, dedup and secrets')
 print('PASS frame router: native proc events, dedup, reputation, money, protected event type/spell/wallet and EXTRA switches')

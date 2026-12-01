@@ -927,6 +927,10 @@ end
 local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,isHeal,isGlancing,blockKind,unverified,isXP)
  if not plate then return false end
  if not preview and (not db.enabled or (db.damageSource~='coverage' and db.damageSource~='all')) then return false end
+ -- Catch readable zero/zero-text placeholders before FontString:SetText.
+ -- Secret payloads are opaque and deliberately bypass this test.
+ if not preview and not isHeal and not isNotice and _G.ShaaenFCTZeroGuard
+    and _G.ShaaenFCTZeroGuard:IsPlaceholder(amount) then return false end
  local routedPlayerChannel=nil
  if isHeal and not preview then
   -- Heal and XP are rendered ONCE, directly at the configured channel frame.
@@ -1808,23 +1812,22 @@ local function createWindow()
   w:SetSize(minWidth,minHeight)
   saveWindowLayout()
  end)
- -- NL monogram rendered with native textures/font strings (no external assets).
+ -- Metallic NL artwork, cropped to transparency; never tint the entire
+ -- texture, because the silver N must remain silver in every interface preset.
  local emblem=CreateFrame('Frame',nil,w)
- emblem:SetPoint('TOPLEFT',17,-15);emblem:SetSize(35,36)
- colorTexture(emblem,.14,.16,.20,1)
- local emblemRule=fixedTexture(emblem,'TOPLEFT',0,0,35,2,.98,.54,.28,1)
- uiAccentTextures[#uiAccentTextures+1]=emblemRule
- local initials=emblem:CreateFontString(nil,'OVERLAY')
- uiAccentTexts[#uiAccentTexts+1]=initials
- initials:SetPoint('CENTER',0,-1);trackUI(initials,19)
- initials:SetText('NL');initials:SetTextColor(1,.72,.43)
- label(w,'SHAAEN',63,-12,23,.96,.96,.97)
- local fctTitle=label(w,'FCT',164,-12,23,1,.58,.27)
+ emblem:SetPoint('TOPLEFT',10,-14);emblem:SetSize(64,39)
+ local emblemImage=emblem:CreateTexture(nil,'ARTWORK')
+ emblemImage:SetAllPoints(emblem)
+ if _G.ShaaenFCTLogoAssets then
+  _G.ShaaenFCTLogoAssets:Apply(emblemImage,db.uiColorStyle,'header')
+ end
+ label(w,'SHAAEN',80,-12,23,.96,.96,.97)
+ local fctTitle=label(w,'FCT',180,-12,23,1,.58,.27)
  uiAccentTexts[#uiAccentTexts+1]=fctTitle
- label(w,'FLOATING COMBAT TEXT',64,-40,10,.61,.66,.73)
+ label(w,'FLOATING COMBAT TEXT',81,-40,10,.61,.66,.73)
  -- Keep the addon version directly under its heading, and the client build in
  -- the sidebar footer. The metadata is still read live from the addon TOC.
- local addonTitleVersion=label(w,'v'..addonVersion(),64,-55,10,1,.60,.29)
+ local addonTitleVersion=label(w,'v'..addonVersion(),81,-55,10,1,.60,.29)
  uiAccentTexts[#uiAccentTexts+1]=addonTitleVersion
  -- Window actions live in the bottom-right footer, clear of the resize grip.
  local sidebarDivider=fixedTexture(w,'TOPLEFT',191,-69,1,645,.25,.27,.33,1)
@@ -2297,6 +2300,13 @@ local function createWindow()
  local styleCards={}
  local function applyUISkin()
   local skin=currentUISkin()
+  -- One preset selection updates both NL images instantly, without /reload.
+  if _G.ShaaenFCTLogoAssets then
+   _G.ShaaenFCTLogoAssets:Apply(emblemImage,db.uiColorStyle,'header')
+  end
+  if type(_G.ShaaenFCTRefreshMinimapLogo)=='function' then
+   _G.ShaaenFCTRefreshMinimapLogo(db.uiColorStyle)
+  end
   tintTexture(windowBG,skin.window,.99)
   tintTexture(sidebar,skin.sidebar,.95)
   for _,tx in ipairs(uiAccentTextures) do tintTexture(tx,skin.accent) end
@@ -3039,12 +3049,14 @@ engine:SetScript('OnEvent',function(_,event,...)
     coverageStats.aliasSkipped=coverageStats.aliasSkipped+1
     return
    elseif unit=='target' then coverageStats.targetAlias=coverageStats.targetAlias+1 end
-   -- Only inspect ordinary numbers. Protected amounts must pass unchanged
-   -- to FontString:SetText() and cannot be tested for zero.
-   if not notice and safeValue(amount) and type(amount)=='number' and amount<=0 then
-    coverageStats.zeroSuppressed=coverageStats.zeroSuppressed+1
-    return
-   end
+  end
+  -- A queued on-next-swing hit can arrive as numeric 0 or string "0".
+  -- Skip either *readable* placeholder before Smart pairing and solo fallback.
+  -- Do not inspect secret values or suppress ordinary MISS/BLOCK notices.
+  if not notice and _G.ShaaenFCTZeroGuard
+      and _G.ShaaenFCTZeroGuard:IsPlaceholder(amount) then
+   coverageStats.zeroSuppressed=coverageStats.zeroSuppressed+1
+   return
   end
   if db.damageSource=='coverage' then
    queueSmartHit(unit,plate,amount,critical,notice,isGlancing,blockKind,coverageKind(school,notice),action)
@@ -3086,6 +3098,26 @@ SlashCmdList.SHAAENFCT=function(msg)
  if msg=='source player' or msg=='source moi' then setSource('player');say('Blizzard FCT: native floating combat text');return end
  if msg=='source all' or msg=='source tous' then setSource('all');say('Addon source: all damage (including other players)');return end
  if msg=='source' then say('Current source: '..db.damageSource);return end
+ if msg=='proc preview' or msg=='procs preview' or msg=='ability preview' then
+  local preview=_G.ShaaenFCTAbilityProcPreview
+  if type(preview)=='function' and preview() then say('Ability frame: PROC PREVIEW displayed.')
+  else say('Ability frame preview unavailable: check addon and FRAME > ANCHORS > Ability ON.') end
+  return
+ end
+ if msg=='proc status' or msg=='procs status' or msg=='ability status' then
+  local statusFn=_G.ShaaenFCTAbilityProcStatus
+  if type(statusFn)~='function' then say('Ability proc router not loaded.');return end
+  local p=statusFn()
+  say('ABILITY: frame='..tostring(_G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager:IsEnabled('ability'))
+   ..', source='..tostring(db.damageSource)..', displayed='..tostring(p.shown))
+  say('ABILITY SOURCES: native='..tostring(p.combatText)..', overlays='..tostring(p.overlay)
+   ..', glows='..tostring(p.glow)..', button hooks='..tostring(p.button)
+   ..', scans='..tostring(p.scan)..', query='..tostring(p.overlayQuery)
+   ..', unreadable='..tostring(p.rejected)..', protected='..tostring(p.protected)
+   ..', generic='..tostring(p.generic))
+  say('ABILITY HOOKS: action button='..tostring(p.buttonHook)..', alert manager='..tostring(p.alertHook))
+  return
+ end
  if msg=='plate on' or msg=='plate off' then
   db.plateDisplayEnabled=msg=='plate on'
   clearNumbers()
