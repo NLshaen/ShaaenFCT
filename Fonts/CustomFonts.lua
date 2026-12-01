@@ -8,9 +8,9 @@ local media=shaaenFCTMedia
 if not media then return end
 local localFonts={
  -- {'My Custom Font', 'MyFont.ttf'},
- -- {'BigDam', 'BigDam.ttf'},
- -- {'Numen', 'Numen.ttf'},
- -- {'Ellesmere', 'Expressway.ttf'},
+  {'BigDam', 'BigDam.ttf'},
+  {'Numen', 'Numen.ttf'},
+  {'Expressway', 'Expressway.ttf'},
 }
 for _,font in ipairs(localFonts) do
  if type(font[1])=='string' and type(font[2])=='string'
