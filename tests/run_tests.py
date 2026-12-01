@@ -39,7 +39,7 @@ for path in sorted(root.rglob('*.lua')):
 print('Syntax PASS')
 for script in ['test_frame_router.lua','test_frame_styles.lua','test_minimap_toggle.lua','test_profiles.lua','test_profile_save_share_ui.lua','test_frame_motion.lua']:
     check(root / 'tests' / script, run=True)
-for script in ['test_combat_filter.lua', 'test_frame_ui_outline.lua']:
+for script in ['test_combat_filter.lua', 'test_frame_ui_outline.lua', 'test_damage_zero_guard.lua', 'test_logo_theme.lua']:
     check(root / 'tests' / script, run=True)
 print('Combat Log and FRAME UI outline regression tests PASS')
 print('Mocked tests PASS')
@@ -74,6 +74,9 @@ assert "local gripSurface=resizeGrip:CreateTexture" in core
 frame=(root/'FrameManager.lua').read_text()
 assert "'CHECK FRAME: ON'" in frame and "SetPoint('TOPLEFT',pane,'TOPLEFT',220,-630)" in frame
 assert 'showGuides=editing and guidesVisible' in frame
+assert "suffix:SetText('HP')" in frame
+assert "suffix:SetPoint('LEFT',label,'RIGHT',5,0)" in frame
+assert 'suffixPool[#suffixPool+1]=a.suffix' in frame
 print('PROFILE, resize handle, FRAME guides and Overkill structure PASS')
 
 # Case-sensitive loader and media regression: folder and TOC must have one exact name.
@@ -81,10 +84,17 @@ assert (root/'ShaaenFCT.toc').is_file()
 assert not (root/'shaaenFCT.toc').exists()
 toc=(root/'ShaaenFCT.toc').read_text(encoding='utf-8')
 assert '## SavedVariables: shaaenFCTDB' in toc, 'Keep existing saved profiles intact'
-assert '## Version: 0.7.48' in toc
+assert '## Version: 0.7.50' in toc
 load_order=[line.strip() for line in toc.splitlines() if line.strip() and not line.startswith('#')]
 assert all((root/filename).is_file() for filename in load_order)
-assert 'Interface\\\\AddOns\\\\ShaaenFCT\\\\Textures\\\\MinimapNL' in (root/'Integration.lua').read_text()
+assert 'Interface\\\\AddOns\\\\ShaaenFCT\\\\Textures\\\\NLMinimapEmber' in (root/'Integration.lua').read_text()
+assert 'LogoAssets.lua' in load_order
+for preset_name in ('Ember','Glacier','Emerald','Amethyst','Graphite'):
+    for prefix in ('NLHeader','NLMinimap'):
+        assert (root/'Textures'/f'{prefix}{preset_name}.tga').is_file()
+assert not (root/'Textures'/'MinimapNL.tga').exists()
+assert 'ShaaenFCTLogoAssets:Apply(emblemImage,db.uiColorStyle' in core
+assert 'ShaaenFCTRefreshMinimapLogo(db.uiColorStyle)' in core
 assert 'Interface\\\\AddOns\\\\ShaaenFCT\\\\Fonts\\\\' in (root/'Fonts'/'CustomFonts.lua').read_text()
 assert 'Interface\\\\AddOns\\\\shaaenFCT' not in (root/'Integration.lua').read_text()
 assert 'Interface\\\\AddOns\\\\shaaenFCT' not in (root/'Fonts'/'CustomFonts.lua').read_text()
@@ -133,7 +143,7 @@ assert 'function self:RelayoutOptions(width,height)' in (root/'ProfilesUI.lua').
 assert 'self._relayoutGlobalOptions=function(width,height)' in (root/'FrameGlobal.lua').read_text()
 assert 'FrameManager:RelayoutOptions(width,height)' in core
 assert 'Profiles:RelayoutOptions(width,height)' in core
-assert "local addonTitleVersion=label(w,'v'..addonVersion(),64,-55,10" in core
+assert "local addonTitleVersion=label(w,'v'..addonVersion(),81,-55,10" in core
 assert "addonTitleVersion:SetText('v'..addonVersion())" in core
 assert 'addonFooter' not in core
 assert 'function manager:StyleFrameToggle(' in skin
@@ -143,3 +153,25 @@ assert 'viewXPText' in (root/'Profiles.lua').read_text()
 assert "fm:IsExtraVisible('xp')" in core
 assert "manager:IsExtraVisible(category)" in (root/'FrameEventRouter.lua').read_text()
 print('Responsive panels, native previews, PROFILE, shared UI controls, header version, and EXTRA filters PASS')
+
+# Readable phantom zero damage must be stopped before both Smart matching
+# and actual number rendering. Protected combat values remain untouched.
+assert "_G.ShaaenFCTZeroGuard:IsPlaceholder(amount)" in core
+assert core.count("_G.ShaaenFCTZeroGuard:IsPlaceholder(amount)") == 2
+assert 'DamageZeroGuard.lua' in load_order
+assert load_order.index('DamageZeroGuard.lua') < load_order.index('Core.lua')
+print('Heroic Strike / Raptor Strike zero-amount routing checks PASS')
+
+# Ability procs are sourced independently from the damage mode; protected
+# payloads remain unreadable and the client-provided overlay is optional.
+router=(root/'FrameEventRouter.lua').read_text()
+assert "(id~='damageDeal' or db.damageSource=='coverage' or db.damageSource=='all')" in router
+assert "if not canInspect(kind) or kind~='SPELL_ACTIVE' then return end" in router
+assert "local ok,payload=pcall(C_CombatText.GetCurrentEventInfo)" in router
+assert "hooksecurefunc,'ActionButton_ShowOverlayGlow'" in router
+assert "C_SpellActivationOverlay.IsSpellOverlayed" in router
+assert "scanActionOverlays(false)" in router
+assert "_G.ShaaenFCTAbilityProcStatus=function()" in router
+assert "_G.ShaaenFCTAbilityProcPreview=function()" in router
+assert "msg=='proc preview'" in core and "msg=='proc status'" in core
+print('All-class Ability proc source, preview and diagnostics regression checks PASS')

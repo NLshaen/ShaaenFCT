@@ -256,7 +256,7 @@ function manager:BuildStyleOptions(pane)
  local previewSamples={
   damageDeal={'1,284','12,840'},
   healingReceived={'+5,678','+12,840'},
-  damageReceived={'-2,350','-9,840'},
+  damageReceived={'-2,350 HP','-9,840 HP'},
   ability={'OVERPOWER!','EXECUTE!'},
   extra={'+120 XP','+250 XP'},
  }

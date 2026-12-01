@@ -1,3 +1,98 @@
+# v0.7.50 release highlights
+
+- Added the new metallic NL logo, including live Ember, Glacier, Emerald, Amethyst and Graphite variants for both window header and minimap.
+- Suppressed readable `0`/`0.0` placeholder damage events (Heroic Strike, Raptor Strike) without examining protected damage values.
+- Repaired the Ability frame proc source routing, including Blizzard `SPELL_ACTIVE`, available overlay/glow indications, and safe fallback handling when a name is protected.
+- Added `HP` to normal/critical Damage Received numbers and their live previews, without concatenating secret values.
+- Continued support for all settings, profiles and installed WoW Forever (16001) builds; test event delivery in-game.
+
+# v0.7.49 local fix — Damage Received HP suffix (NO PUSH)
+
+- **Settings > FRAME > Damage Received:** every incoming damage amount shows
+  `-<amount> HP`, including normal and critical hits. The `-` and `HP` are
+  independent animated FontStrings following the untouched numeric value.
+- The HP label uses the same normal/critical font, size, outline, color,
+  transparency, motion scaling, fade and object pooling as the number.
+- **FRAME > STYLE** live NORMAL/CRITICAL examples display `-2,350 HP` and
+  `-9,840 HP`; **PREVIEW CURRENT** also renders the suffix in the game anchor.
+- No changes to nameplate Damage Deal, heals, Extra, Ability, profile data,
+  addon version, or protected combat payloads. Simulated tests pass; live WoW
+  Forever testing is still required.
+
+---
+
+# Ability FRAME native proc repair (v0.7.49 local fix, NO PUSH)
+
+- Fix real Blizzard Forever API parsing: `COMBAT_TEXT_UPDATE` arg1 provides
+  `SPELL_ACTIVE`; `C_CombatText.GetCurrentEventInfo()` returns spell data as
+  its first result, **not** a second event type. The older parser discarded
+  these valid notices. Do not treat other combat-text event types as procs.
+- Try event names and Blizzard data safely. When the confirmed proc data is
+  secret, attempt protected SetText without arithmetic or conversion; if the
+  client blocks it, display a generic `PROC` notice (no fabricated spell name).
+  Overlay alerts with private IDs may also produce rate-limited generic notices.
+- Preserve the five channel settings, animation system, NL themed logos,
+  profiles and damage zero guard.
+- `/sfct proc status` now reports native registration, native data API, native
+  reactive CVar, protected notifications and generic fallback counts.
+- `proc preview` tests only rendering, not real native event availability.
+- All-class coverage is limited to proc signals actually exposed by Forever;
+  protected buffs are not queried and unavailable proc events cannot be
+  reconstructed in combat. Syntax and mocked event regressions pass; actual
+  in-game testing remains necessary.
+
+---
+
+# v0.7.49 local fix — Ability class procs (NO PUSH)
+
+- **Settings > FRAME > ANCHORS > Ability** now receives actual player proc notifications even when Settings > General > Combat Text Mode is **Blizzard FCT**. The combat-damage source no longer gates independent Ability/Extra notifications.
+- When COMBAT_TEXT_UPDATE reports `SPELL_ACTIVE` without an accompanying spell name, the Ability router attempts the **public** `C_CombatText.GetCurrentEventInfo()` description. Secret/unreadable payloads remain ignored.
+- Additional class-neutral inputs: `SPELL_ACTIVATION_OVERLAY_SHOW`, `SPELL_ACTIVATION_OVERLAY_GLOW_SHOW`, classic `ActionButton_ShowOverlayGlow` hook, modern action-button alert hook, and an optional guarded transition scan of `C_SpellActivationOverlay.IsSpellOverlayed` for spells present on the action bar.
+- The action bar fallback requires the game to expose actual proc overlay status. It never labels every cooldown or ordinary buff as a proc. Multiple signals for the same spell are deduplicated and disabled Ability frames still suppress their text.
+- **Diagnostic commands:** `/sfct proc preview` renders `PROC PREVIEW` through the real Ability frame; `/sfct proc status` prints the frame, supported inputs, hook status and counts. Use these commands while a real proc triggers to distinguish game-client events from renderer issues.
+- WoW Forever 1.60.x may protect some proc sources in combat; procs with no public spell name, overlay/glow or accessible event cannot be guaranteed or inferred. Tested with local simulated events and Lua syntax only: verify every class/spec in game.
+- Addon version remains **0.7.49**; no GitHub push, tag or release.
+
+---
+
+# Local update — metallic NL branding, five live interface styles (no push)
+
+- Replace the old font-string header monogram with the supplied metallic NL
+  design, preserving the silver N while the L follows Ember, Glacier, Emerald,
+  Amethyst or Graphite. The window title and addon version remain readable.
+- Replace the minimap icon with the same logo on a transparent circular badge.
+  Retain Blizzard's tracking ring and all existing click, drag, hide and reset
+  behavior.
+- The current `uiColorStyle` setting chooses both textures on load, and
+  Settings > Style applies the correct pair live without reloading.
+- Assets are 32-bit transparent uncompressed TGA files in Textures; no external
+  fonts, image generation services or runtime recoloring are required.
+- This local change does not alter combat text or saved profile data.
+- Lua mocked tests pass; in-game WoW Forever verification remains required.
+- No GitHub push, tag or release. Version stays v0.7.49.
+
+---
+
+# v0.7.49 local hotfix — Heroic Strike and Raptor Strike zero placeholders (NO PUSH)
+
+Some on-next-swing attacks (Heroic Strike, Raptor Strike, Cleave and similar)
+can cause victim-only UNIT_COMBAT reports whose **readable** damage payload
+is numeric `0` or the string `"0"`. The original coverage check suppressed
+only numeric zeros. `DamageZeroGuard.lua` now filters readable standalone
+zero values (including local `0,0` forms) *before* enqueuing a pending
+Coverage hit, and again before rendering to a FontString. Nonzero hits and
+MISS/DODGE/PARRY/BLOCK notices are preserved. The check works in both
+Coverage and All Damage modes. Secret values are never compared, formatted,
+converted or inferred: on the restricted client, a secret zero may still be
+indistinguishable from a genuine secret damage amount.
+
+Use `/sfct diag` for Coverage's `zeros suppressed` count (where available).
+Test Heroic Strike and Raptor Strike on a target nameplate in WoW Forever.
+The hotfix keeps the published version `0.7.49` but is **local-only**;
+no GitHub push, tag or release.
+
+---
+
 # v0.7.48 local maintenance — Combat Log filter and FRAME typography
 
 - Fix **Settings > General > Create / Update ShaaenFCT Combat Log Filter**:

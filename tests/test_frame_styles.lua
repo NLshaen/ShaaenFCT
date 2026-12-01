@@ -103,16 +103,23 @@ local protectedAmount=setmetatable({}, {
  __lt=function() error('protected combat amount compared') end,
 })
 assert(mgr:ShowText('damageReceived',protectedAmount,false))
-local numeric,minus
+local numeric,minus,hp
 for _,widget in ipairs(all) do
  if widget.kind=='FontString' and widget.parent==received then
   if rawequal(widget.text,protectedAmount) then numeric=widget end
   if widget.text=='-' then minus=widget end
+  if widget.text=='HP' then hp=widget end
  end
 end
-assert(numeric and numeric.shown and minus and minus.shown)
+assert(numeric and numeric.shown and minus and minus.shown and hp and hp.shown,
+ 'protected damage needs numeric value plus separate - and HP labels')
 assert(minus.point and minus.point[1]=='RIGHT' and minus.point[2]==numeric
        and minus.point[3]=='LEFT', 'minus must follow the animated number')
+assert(hp.point and hp.point[1]=='LEFT' and hp.point[2]==numeric
+       and hp.point[3]=='RIGHT' and hp.point[4]==5,
+       'HP must follow numeric FontString without concatenating secrets')
+assert(hp.rgb[1]==minus.rgb[1] and hp.alpha==minus.alpha,
+       'HP and minus should inherit the damage style')
 assert(received.shown and received._background.alpha==0 and received._border[1].alpha==0,
        'text rendering made the frame skin visible')
 mgr:SetEditMode(true)
@@ -185,6 +192,23 @@ for _,widget in ipairs(all) do
 end
 assert(sharedMinus and sharedMinus.font[2]==33 and sharedMinus.font[3]=='OUTLINE',
        'minus sign did not inherit Settings > Fonts')
+assert(hp.font[2]==33 and hp.font[3]=='OUTLINE',
+       'HP suffix did not inherit Settings > Fonts')
+assert(mgr:ShowText('damageReceived',9840,true), 'critical damage must render')
+local criticalValue,criticalHP
+for _,widget in ipairs(all) do
+ if widget.kind=='FontString' and widget.parent==received then
+  if widget.text==9840 then criticalValue=widget end
+  if widget.text=='HP' and widget.point and widget.point[2]==criticalValue then criticalHP=widget end
+ end
+end
+-- Resolve the suffix after the numeric label, independent of creation order.
+for _,widget in ipairs(all) do
+ if widget.kind=='FontString' and widget.parent==received and widget.text=='HP' and
+    widget.point and widget.point[2]==criticalValue then criticalHP=widget end
+end
+assert(criticalValue and criticalHP and criticalHP.font[2]==56,
+ 'critical HP suffix must inherit critical font scaling')
 
 mgr:CopyStyleToAll('damageDeal')
 assert(db.frameAnchors.healingReceived.style.font==nil)
@@ -312,7 +336,7 @@ assert(live.normal.text=='OVERPOWER!' and live.critical.text=='EXECUTE!',
 for _,channel in ipairs({
  {'damageDeal','1,284','12,840'},
  {'healingReceived','+5,678','+12,840'},
- {'damageReceived','-2,350','-9,840'},
+ {'damageReceived','-2,350 HP','-9,840 HP'},
  {'ability','OVERPOWER!','EXECUTE!'},
  {'extra','+120 XP','+250 XP'},
 }) do
@@ -536,7 +560,7 @@ local largePreviewWidth=previewButton.w
 mgr:Select('damageReceived')
 local receivedExample=false
 for _,w in ipairs(all) do
- if w.kind=='FontString' and w.text=='-2,350' then receivedExample=true end
+ if w.kind=='FontString' and w.text=='-2,350 HP' then receivedExample=true end
 end
 assert(receivedExample, 'Damage Received preview should show its minus sign')
 mgr:Select('healingReceived')
@@ -570,7 +594,15 @@ assert(db.frameAnchors.healingReceived.animationPreset=='pow', 'FRAME animation 
 for _,widget in ipairs(all) do
  if widget.scripts and widget.scripts.OnUpdate then widget.scripts.OnUpdate(widget,1.20) end
 end
-assert(minus.shown==false, 'minus sign was not recycled after animation')
+assert(minus.shown==false and hp.shown==false,
+ 'minus and HP suffix must be recycled after animation')
+-- Other frames must not gain the HP suffix.
+assert(mgr:ShowText('healingReceived','+987',false))
+local healNumber
+for _,widget in ipairs(all) do
+ if widget.kind=='FontString' and widget.text=='+987' then healNumber=widget end
+end
+assert(healNumber and healNumber.parent~=received, 'healing text should be unaffected')
 -- Shared interface-theme controls must update immediately without touching
 -- the independently configured combat-damage colors.
 local glacier={accent={.34,.72,1},soft={.69,.87,1},window={.063,.080,.104},
@@ -671,4 +703,4 @@ xp.scripts.OnClick(xp)
 assert(extraStyle.viewXPText==true)
 mgr:Select('damageDeal')
 assert(xp.shown==false,'EXTRA-only switches leaked into another frame style')
-print('PASS: invisible combat anchors, protected incoming damage with minus, 5 styles and EXTRA graphic controls')
+print('PASS: secret-safe incoming damage minus/HP, critical font, previews and EXTRA controls')

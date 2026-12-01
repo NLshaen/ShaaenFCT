@@ -20,7 +20,7 @@ end
 local pairSamples={
  damageDeal={'1284','12840'},
  healingReceived={'+5678','+12840'},
- damageReceived={'2350','9840'}, -- ShowText attaches a separate minus glyph
+ damageReceived={'2350','9840'}, -- ShowText attaches separate '-' and 'HP' FontStrings
  ability={'OVERPOWER!','EXECUTE!'},
  extra={'+120 XP','+250 XP'},
 }

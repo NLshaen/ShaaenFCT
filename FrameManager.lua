@@ -14,7 +14,7 @@ local definitions = {
 }
 local root, config, editing, guidesVisible, selected = {}, nil, false, true, 'damageDeal'
 local refresh, rows = nil, {}
-local animations, textPool, signPool = {}, {}, {}
+local animations, textPool, signPool, suffixPool = {}, {}, {}, {}
 -- Core.lua also animates healing directly inside a movable channel anchor.
 -- Keep the anchor visible until Core has finished its own animation.
 local externalUntil = {}
@@ -351,6 +351,10 @@ function manager:Refresh()
      self:ApplyCombatFont(a.sign,a.critical)
      a.sign:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
     end
+    if a.suffix then
+     self:ApplyCombatFont(a.suffix,a.critical)
+     a.suffix:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
+    end
    end
   end
   if showGuides or active then f:Show() else f:Hide() end
@@ -435,7 +439,7 @@ function manager:ShowText(id,value,critical,preview)
  local dx=math.random(-24,24)
  label:SetPoint('CENTER',frame,'CENTER',dx,0)
  label:SetAlpha(style.opacity);label:Show()
- local minus
+ local minus,suffix
  if id=='damageReceived' then
   -- Use an independent FontString for '-' because WoW Forever may pass a
   -- secret amount whose string representation is not accessible to Lua.
@@ -448,9 +452,19 @@ function manager:ShowText(id,value,critical,preview)
   minus:SetTextColor(style.textColor[1],style.textColor[2],style.textColor[3])
   minus:SetPoint('RIGHT',label,'LEFT',-2,0)
   minus:SetAlpha(style.opacity);minus:Show()
+  -- HP is a separate FontString, as the amount can be secret/protected in
+  -- WoW Forever. Never format or concatenate the incoming combat value.
+  suffix=table.remove(suffixPool)
+  if not suffix then suffix=frame:CreateFontString(nil,'OVERLAY') end
+  suffix:SetParent(frame);suffix:ClearAllPoints()
+  self:ApplyCombatFont(suffix,critical)
+  suffix:SetText('HP')
+  suffix:SetTextColor(style.textColor[1],style.textColor[2],style.textColor[3])
+  suffix:SetPoint('LEFT',label,'RIGHT',5,0)
+  suffix:SetAlpha(style.opacity);suffix:Show()
  end
  local motion=self.BuildMotion and self:BuildMotion(id,critical)
- animations[#animations+1]={fs=label,sign=minus,at=0,parent=frame,x=dx,id=id,critical=critical,
+ animations[#animations+1]={fs=label,sign=minus,suffix=suffix,at=0,parent=frame,x=dx,id=id,critical=critical,
   motion=motion,duration=motion and motion.duration or 1.15,lastScale=1}
  -- Parent anchor must be shown to render its children, but has no visible skin.
  frame:Show()
@@ -467,6 +481,10 @@ ticker:SetScript('OnUpdate',function(_,elapsed)
     a.sign:Hide();a.sign:ClearAllPoints();a.sign:SetParent(UIParent)
     signPool[#signPool+1]=a.sign
    end
+   if a.suffix then
+    a.suffix:Hide();a.suffix:ClearAllPoints();a.suffix:SetParent(UIParent)
+    suffixPool[#suffixPool+1]=a.suffix
+   end
    table.remove(animations,i)
   else
    local p=a.at/a.duration
@@ -475,6 +493,7 @@ ticker:SetScript('OnUpdate',function(_,elapsed)
    if math.abs((scale or 1)-(a.lastScale or 1))>=.035 then
     manager:ApplyCombatFont(a.fs,a.critical,scale)
     if a.sign then manager:ApplyCombatFont(a.sign,a.critical,scale) end
+    if a.suffix then manager:ApplyCombatFont(a.suffix,a.critical,scale) end
     a.lastScale=scale
    end
    a.fs:ClearAllPoints()
@@ -485,6 +504,7 @@ ticker:SetScript('OnUpdate',function(_,elapsed)
    local alpha=(p<=fade and 1 or math.max(0,(1-p)/math.max(.01,1-fade)))*opacity
    a.fs:SetAlpha(alpha)
    if a.sign then a.sign:SetAlpha(alpha) end
+   if a.suffix then a.suffix:SetAlpha(alpha) end
   end
  end
  if not editing then

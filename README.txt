@@ -39,7 +39,7 @@ ShaaenFCT v0.7.48 | Responsive settings and FRAME preview (LOCAL, NO PUSH)
   The preview area also expands and shrinks with the window; sample text
   fits the preview without modifying the actual combat font size.
 - Frame examples: Damage Deal shows normal and critical colors, Healing shows
-  +5,678, Damage Received shows -2,350, Ability shows OVERPOWER!, Extra shows
+  +5,678, Damage Received shows -2,350 HP, Ability shows OVERPOWER!, Extra shows
   +120 XP. These are local preview samples, not protected combat amounts.
 - PROFILE share text scroll area grows in taller windows. The option-row and
   dropdown widths follow the available width and return to minimum size.
@@ -652,3 +652,15 @@ v0.7.48 LOCAL (no push): UI header version and EXTRA channel filtering.
   VIEW REPUTATION TEXT switches (ON by default). The settings filter ShaaenFCT
   output, are preserved in profiles, and are independent of Blizzard FCT CVars.
 - EXTRA controls scroll within the panel without covering Reload UI / Close.
+
+ABILITY PROC ROUTING (local 0.7.49 maintenance)
+
+In /sfct > Settings > FRAME > ANCHORS, enable Ability. Proc notifications are
+independent of the damage text mode. The addon accepts the client's native
+SPELL_ACTIVE events, spell activation overlays, action-button glow signals, and
+readable public overlay state changes. It never interprets protected aura/combat
+values or guesses procs from spell cooldowns. Some class procs may be unavailable
+on Forever clients that do not emit a safe notification.
+
+Run /sfct proc preview to test the Ability renderer. Run /sfct proc status
+after a real proc to check if the game provided an overlay/FCT/glow signal.
