@@ -1,0 +1,24 @@
+## Interface: 16001
+## Title: ShaaenFCT
+## Notes: Personal floating combat text for WoW Forever. Five animation styles, five independent frame anchors, editable Blizzard FCT controls and combat-log filter.
+## Version: 0.7.49
+## SavedVariables: shaaenFCTDB
+Libs/FontMedia.lua
+Fonts/CustomFonts.lua
+NameplateDisplay.lua
+PlayerDisplay.lua
+AnimationPreview.lua
+FrameManager.lua
+FrameMotion.lua
+Profiles.lua
+ProfilesUI.lua
+FrameUITheme.lua
+FrameColorPicker.lua
+FrameStyles.lua
+FramePreview.lua
+FrameGlobal.lua
+CombatFilter.lua
+Core.lua
+FrameEventRouter.lua
+Integration.lua
+VersionNotifier.lua

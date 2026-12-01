@@ -17,6 +17,23 @@ local function runCommand(command)
  end
 end
 
+-- The minimap must open settings directly: slash commands can be wrapped
+-- by another addon, and a persisted 0% window opacity makes :Show() invisible.
+local function toggleSettingsFromMinimap()
+ -- Core.lua owns the real window and its visibility. Never track a second
+ -- boolean here: closing via ESC or the bottom Close button must be honored.
+ local fn=_G.ShaaenFCTToggleSettings
+ if type(fn)=='function' then
+  local ok,success,reason=pcall(fn)
+  if ok and success then return end
+  if DEFAULT_CHAT_FRAME then
+   DEFAULT_CHAT_FRAME:AddMessage('|cffffa447shaaenFCT|r  Minimap toggle error: '..tostring(ok and reason or success))
+  end
+ end
+ -- Legacy fallback: an empty /sfct call toggles the window.
+ runCommand('')
+end
+
 local function whiteTexture(frame,r,g,b,a)
  local tx=frame:CreateTexture(nil,'BACKGROUND')
  tx:SetAllPoints(frame)
@@ -39,11 +56,11 @@ end
 
 local function addonVersion()
  if C_AddOns and type(C_AddOns.GetAddOnMetadata)=='function' then
-  local ok,v=pcall(C_AddOns.GetAddOnMetadata,ADDON or 'shaaenFCT','Version')
+  local ok,v=pcall(C_AddOns.GetAddOnMetadata,ADDON or 'ShaaenFCT','Version')
   if ok and type(v)=='string' and v~='' then return v end
  end
  if type(GetAddOnMetadata)=='function' then
-  local ok,v=pcall(GetAddOnMetadata,ADDON or 'shaaenFCT','Version')
+  local ok,v=pcall(GetAddOnMetadata,ADDON or 'ShaaenFCT','Version')
   if ok and type(v)=='string' and v~='' then return v end
  end
  return '?'
@@ -80,7 +97,7 @@ end
 -- same commands. Each entry goes through the existing /sfct handler.
 local menuActions={
  {'OPEN SETTINGS','open'},
- {'SMART  /  MY DAMAGE','source smart'},
+ {'COVERAGE  /  ALL MY DAMAGE','source coverage'},
  {'BLIZZARD  /  NATIVE','source player'},
  {'ALL DAMAGE','source all'},
  {'ENABLE ADDON','on'},
@@ -127,10 +144,10 @@ local function showTooltip(self)
  if not GameTooltip then return end
  GameTooltip:SetOwner(self,'ANCHOR_LEFT')
  GameTooltip:AddLine('NL  |cffF3A55AshaaenFCT|r  v'..addonVersion(),1,1,1)
- GameTooltip:AddLine('Left-click: Open settings',.8,.82,.85)
+ GameTooltip:AddLine('Left-click: Open / close settings',.8,.82,.85)
  GameTooltip:AddLine('Right-click: Quick slash commands',.8,.82,.85)
  GameTooltip:AddLine('Drag: Move the minimap icon',.8,.82,.85)
- GameTooltip:AddLine('/sfct  |  /sfct source smart',.96,.65,.36)
+ GameTooltip:AddLine('/sfct  |  /sfct source coverage',.96,.65,.36)
  GameTooltip:AddLine('/sfct minimap hide  |  reset',.72,.77,.83)
  GameTooltip:Show()
 end
@@ -175,14 +192,22 @@ local function createMinimapButton()
  b:RegisterForClicks('LeftButtonUp','RightButtonUp')
  b:RegisterForDrag('LeftButton')
  b:EnableMouse(true)
- whiteTexture(b,.085,.095,.12,.98)
- -- Native minimap ring and built-in font; the icon is an actual NL monogram.
+ -- The bundled TGA has a genuinely transparent circular silhouette (no
+ -- square ColorTexture underneath it). The ring is Blizzard's native art.
+ local icon=b:CreateTexture(nil,'ARTWORK')
+ icon:SetSize(30,30)
+ icon:SetPoint('CENTER',b,'CENTER',0,0)
+ icon:SetTexture('Interface\\AddOns\\ShaaenFCT\\Textures\\MinimapNL')
  local border=b:CreateTexture(nil,'OVERLAY')
- border:SetAllPoints(b)
+ border:SetSize(52,52)
+ border:SetPoint('CENTER',b,'CENTER',0,0)
  border:SetTexture('Interface\\Minimap\\MiniMap-TrackingBorder')
- local initials=label(b,'NL',15,1,.69,.36)
- initials:SetPoint('CENTER',-1,0)
  b:SetHighlightTexture('Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight')
+ -- A fresh mouse press starts a fresh click; suppress only a click emitted
+ -- immediately after a drag, not the player's next deliberate click.
+ b:SetScript('OnMouseDown',function(self,button)
+  if button=='LeftButton' then self._justDragged=false end
+ end)
  b:SetScript('OnEnter',showTooltip)
  b:SetScript('OnLeave',function() if GameTooltip then GameTooltip:Hide() end end)
  b:SetScript('OnClick',function(_,mouseButton)
@@ -195,10 +220,15 @@ local function createMinimapButton()
    end
   else
    if quickMenu then quickMenu:Hide() end
-   runCommand('open')
+   if b._justDragged then
+    b._justDragged=false
+    return
+   end
+   toggleSettingsFromMinimap()
   end
  end)
  b:SetScript('OnDragStart',function(self)
+  self._justDragged=true
   if quickMenu then quickMenu:Hide() end
   self:SetScript('OnUpdate',updateDrag)
  end)
@@ -226,7 +256,7 @@ end
 local function registerGameOptions()
  if optionsPanel then return end
  local p=CreateFrame('Frame','shaaenFCTGameOptionsPanel',UIParent)
- p.name='shaaenFCT'
+ p.name='ShaaenFCT'
  optionsPanel=p
  local title=label(p,'NL  /  SHAAEN FCT',23,1,.66,.37)
  title:SetPoint('TOPLEFT',20,-24)
@@ -234,10 +264,10 @@ local function registerGameOptions()
  subtitle:SetPoint('TOPLEFT',20,-60)
  local info=label(p,'Open the full addon window to customize fonts and animations.',12,.87,.90,.94)
  info:SetPoint('TOPLEFT',20,-105)
- local note=label(p,'Smart mode needs the Blizzard Combat Log filter: My Actions.',12,.72,.77,.84)
+ local note=label(p,'Coverage includes melee, spells, DoT, heals and XP frames.',12,.72,.77,.84)
  note:SetPoint('TOPLEFT',20,-132)
  gameButton(p,'OPEN SHAAEN FCT SETTINGS',-180,function() runCommand('open') end)
- gameButton(p,'SMART MODE  /  MY DAMAGE',-224,function() runCommand('source smart') end)
+ gameButton(p,'COVERAGE  /  MELEE + SPELL + DOT',-224,function() runCommand('source coverage') end)
  gameButton(p,'BLIZZARD  /  NATIVE DAMAGE',-268,function() runCommand('source player') end)
  gameButton(p,'ALL DAMAGE  /  UNFILTERED',-312,function() runCommand('source all') end)
  local mini=gameButton(p,'',-366,function()
@@ -251,11 +281,11 @@ local function registerGameOptions()
   end
  end
  p.refresh()
- local tip=label(p,'Commands: /sfct  ·  /sfct source smart  ·  /sfct minimap reset',11,.67,.73,.79)
+ local tip=label(p,'Commands: /sfct  ·  /sfct source coverage  ·  /sfct minimap reset',11,.67,.73,.79)
  tip:SetPoint('TOPLEFT',20,-433)
  local registered=false
  if Settings and type(Settings.RegisterCanvasLayoutCategory)=='function' and type(Settings.RegisterAddOnCategory)=='function' then
-  local ok,cat=pcall(Settings.RegisterCanvasLayoutCategory,p,'shaaenFCT','shaaenFCT')
+  local ok,cat=pcall(Settings.RegisterCanvasLayoutCategory,p,'ShaaenFCT','ShaaenFCT')
   if ok and cat then
    local added=pcall(Settings.RegisterAddOnCategory,cat)
    if added then optionsCategory=cat;registered=true end
@@ -282,7 +312,7 @@ if type(baseSlash)=='function' then
   elseif key=='minimap reset' then resetMinimap();return
   elseif key=='help' then
    if DEFAULT_CHAT_FRAME then
-    DEFAULT_CHAT_FRAME:AddMessage('|cffffa447shaaenFCT|r /sfct (settings), /sfct source smart|player|all, /sfct on|off, /sfct status, /sfct minimap show|hide|reset')
+    DEFAULT_CHAT_FRAME:AddMessage('|cffffa447shaaenFCT|r /sfct (settings), /sfct source coverage|player|all, /sfct on|off, /sfct status, /sfct minimap show|hide|reset')
    end
    return
   end

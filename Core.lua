@@ -2,9 +2,9 @@
 -- Smart matching and protected-value rendering are based on the tested 0.6.5.3 engine.
 local ADDON = ...
 -- Never use a hard-coded version in the title bar. The addon version is read
--- from shaaenFCT.toc, the client version from the running WoW Forever build.
+-- from ShaaenFCT.toc, the client version from the running WoW Forever build.
 local function addonVersion()
- local name=ADDON or 'shaaenFCT'
+ local name=ADDON or 'ShaaenFCT'
  if C_AddOns and type(C_AddOns.GetAddOnMetadata)=='function' then
   local ok,value=pcall(C_AddOns.GetAddOnMetadata,name,'Version')
   if ok and type(value)=='string' and value~='' then return value end
@@ -47,12 +47,20 @@ end
 local engine = CreateFrame('Frame')
 local db, window, previewAnchor
 local plates, pool, active, overkillPool, statusPool = {}, {}, {}, {}, {}
+local healAffixPool={}
 -- A final hit uses its own overlay frame anchored to the enemy nameplate.
 -- Unlike a child of the plate, this frame survives the plate being hidden.
 local fxLayer=CreateFrame('Frame',nil,UIParent)
 fxLayer:SetAllPoints(UIParent)
 fxLayer:SetFrameStrata('HIGH')
 fxLayer:SetFrameLevel(200)
+local plateDisplay=_G.ShaaenFCTPlateDisplay
+if plateDisplay then plateDisplay:Configure(fxLayer) end
+local playerDisplay=_G.ShaaenFCTPlayerDisplay
+if playerDisplay then playerDisplay:Configure(fxLayer) end
+local playerTextStats={heals=0,xp=0,ignored=0}
+local xpPrevious,xpPreviousMax
+local plateRenderStats={anchored=0,fallback=0,preview=0}
 -- Incoming heals use the same overlay so the player's unit frame is never
 -- moved or clipped by the text animation. The heal text has its own anchor.
 local overkills={}
@@ -60,6 +68,19 @@ local platePositions=setmetatable({}, {__mode='k'})
 local killDecorated=setmetatable({}, {__mode='k'})
 local plateCacheTick=0
 local smartCredits, smartPending = {}, {}
+-- Coverage mode keeps a time-bounded list of enemies we have targeted when
+-- casting or swinging. Unit combat reports describe the VICTIM, not the
+-- attacker, so uncertain hits may only be displayed in solo play.
+local coverageTargets=setmetatable({}, {__mode='k'})
+local coveragePlateEvents=setmetatable({}, {__mode='k'})
+local coverageStats={physical=0,magical=0,unknown=0,credited=0,soloFallback=0,
+ targetAlias=0,aliasSkipped=0,zeroSuppressed=0,unverified=0,tracked=0}
+local COVERAGE_TARGET_LIFETIME=35
+local COVERAGE_ALIAS_WINDOW=.11
+local COVERAGE_CAST_SPREAD=.65
+local coverageCastUntil=0
+local coverageCastAt=0
+local coverageCastPlates=setmetatable({}, {__mode='k'})
 -- A removed nameplate remains usable as a visual anchor for a short time.
 -- This improves late killing-hit delivery without inventing secret damage values.
 local recentPlates, pendingKills, plateGuids = {}, {}, {}
@@ -104,10 +125,12 @@ local baseFonts = {
  Skurri='Fonts\\SKURRI.TTF',
 }
 local defaults = {
- enabled=true, discordInvite='', damageSource='smart', petAssist=true, showKillingBlow=true, overkillDuration=1.35, overkillShakeIntensity='medium', font=defaultFont, critFont=defaultFont, uiFont=defaultUIFont,
+ enabled=true, plateDisplayEnabled=true, discordInvite='', damageSource='coverage', combatLogEnabled=true, petAssist=true, showKillingBlow=true, overkillDuration=1.35, overkillShakeIntensity=50, overkillAnimationPreset='arc', font=defaultFont, critFont=defaultFont, uiFont=defaultUIFont,
+ uiColorStyle='ember', settingsSection='general', windowScale=100, windowOpacity=100,
  outline=true, size=27, critScale=1.5, duration=.9, startY=22,
  rise=65, arc=65, curve=40, fade=55, direction='alternate', animationStyle='arc',
- popupDirection='alternate', floatDirection='alternate', bounceDirection='alternate',
+ popupDirection='alternate', floatDirection='alternate', bounceDirection='alternate', powDirection='alternate',
+ verticalDirection='up', popupVerticalDirection='up', floatVerticalDirection='up', bounceVerticalDirection='up', powVerticalDirection='up',
  -- Pixel offsets are independent for each animation style and hit category.
  arcNormalX=0, arcNormalY=0, arcCritX=0, arcCritY=0,
  popupNormalX=0, popupNormalY=0, popupCritX=0, popupCritY=0,
@@ -119,12 +142,19 @@ local defaults = {
  floatDuration=1.15, floatStartY=32, floatRise=110,
  floatDrift=24, floatSway=15, floatFade=56,
  bounceDuration=1.0, bounceStartY=27, bounceHeight=62,
- bouncePeak=1.5, bounceDecay=3.0, bounceFade=62, bounceTravel=28
+ bouncePeak=1.5, bounceDecay=3.0, bounceFade=62, bounceTravel=28,
+ -- Classic-style Blizzard FCT: crit 1x -> 2x in ~0.05 seconds, then
+ -- back to 1x by ~0.20 seconds. Text scrolls for ~1.9 seconds, with fade
+ -- beginning after ~1.3 seconds. Travel adapts this to nameplate anchors.
+ powEnabled=true, powDuration=1.90, powStartY=22, powRise=130, powTravel=24,
+ powFade=68, powPhaseDuration=.11, powRatio=.25,
+ powInitScale=1, powMidScale=2, powEndScale=1,
+ powNormalX=0, powNormalY=0, powCritX=0, powCritY=0
 }
 local ranges = {
  duration={.3,2.5,.05,2}, startY={5,100,1,0}, rise={0,160,1,0},
  arc={0,150,1,0}, curve={0,120,1,0}, fade={0,95,1,0},
- size={10,70,1,0}, critScale={1,2.5,.05,2}, overkillDuration={.5,3,.05,2},
+ size={10,70,1,0}, critScale={1,2.5,.05,2}, overkillDuration={.5,3,.05,2}, overkillShakeIntensity={0,100,1,0},
  popupDuration={.3,2.5,.05,2}, popupStartY={5,110,1,0}, popupRise={0,140,1,0},
  popupPeak={1,3,.05,2}, popupIn={5,55,1,0}, popupHold={0,60,1,0}, popupFade={0,95,1,0},
  popupTravel={0,120,1,0},
@@ -132,11 +162,16 @@ local ranges = {
  floatDrift={0,120,1,0}, floatSway={0,80,1,0}, floatFade={0,95,1,0},
  bounceDuration={.3,3,.05,2}, bounceStartY={5,110,1,0}, bounceHeight={0,150,1,0},
  bouncePeak={1,2.5,.05,2}, bounceDecay={1,7,.25,2}, bounceFade={0,95,1,0},
- bounceTravel={0,120,1,0}
+ bounceTravel={0,120,1,0},
+ powDuration={.3,3,.05,2}, powStartY={0,100,1,0},
+ powRise={0,250,1,0}, powTravel={0,160,1,0}, powFade={0,95,1,0},
+ powPhaseDuration={.01,1,.01,2}, powRatio={.01,.99,.01,2},
+ powInitScale={.1,5,.01,2}, powMidScale={.1,5,.01,2},
+ powEndScale={.1,5,.01,2}
 }
 -- Signed offsets are intentionally in pixels: left/down are negative.
 -- Unlike secret combat amounts, these are normal user-provided numbers.
-for _,style in ipairs({'arc','popup','float','bounce'}) do
+for _,style in ipairs({'arc','popup','float','bounce','pow'}) do
  for _,suffix in ipairs({'NormalX','NormalY','CritX','CritY'}) do
   ranges[style..suffix]={-250,250,1,0}
  end
@@ -309,6 +344,31 @@ local function createStatusLabel(fs,fontName,baseSize,status)
  label:Show()
  return label
 end
+-- Healing labels cannot concatenate their amount: WoW Forever can make
+-- UNIT_COMBAT numbers secret. A separate plus and HP label follow the same
+-- FontString, preserving secret values without reading or converting them.
+local function releaseHealAffixes(hit)
+ if not hit then return end
+ for _,part in ipairs({hit.healPrefix,hit.healSuffix}) do
+  if part then
+   part:Hide();part:ClearAllPoints();part:SetParent(UIParent)
+   healAffixPool[#healAffixPool+1]=part
+  end
+ end
+ hit.healPrefix=nil;hit.healSuffix=nil
+end
+local function makeHealAffix(fs,text,fontName,baseSize,side)
+ local part=table.remove(healAffixPool)
+ if not part then part=UIParent:CreateFontString(nil,'OVERLAY','GameFontNormal') end
+ part:SetParent(fs:GetParent())
+ part:ClearAllPoints()
+ part:SetPoint(side=='prefix' and 'RIGHT' or 'LEFT',fs,side=='prefix' and 'LEFT' or 'RIGHT',side=='prefix' and -3 or 3,0)
+ setFont(part,math.max(10,baseSize*.8),fontName)
+ part:SetText(text)
+ part:SetTextColor(.30,1,.43)
+ part:SetAlpha(1);part:Show()
+ return part
+end
 local function releaseOverkill(fx)
  fx.frame:Hide();fx.frame:ClearAllPoints();fx.frame:SetAlpha(1)
  overkillPool[#overkillPool+1]=fx.frame
@@ -323,50 +383,103 @@ local function clearNumbers()
  for i=#active,1,-1 do
   local hit=active[i]
   releaseStatusLabel(hit)
+  releaseHealAffixes(hit)
   if hit.fs then hit.fs:Hide();hit.fs:SetParent(UIParent);pool[#pool+1]=hit.fs end
   active[i]=nil
  end
  clearOverkills()
+ if plateDisplay then plateDisplay:Clear() end
 end
 local function clearQueues()
  smartCredits,smartPending={},{}
+ coverageTargets=setmetatable({}, {__mode='k'})
+ coveragePlateEvents=setmetatable({}, {__mode='k'})
+ coverageCastUntil=0
+ coverageCastAt=0
+ coverageCastPlates=setmetatable({}, {__mode='k'})
  pendingKills={}
  unresolvedKillSignals={}
  foreignKillPlates=setmetatable({}, {__mode='k'})
  confirmedPersonalKills=setmetatable({}, {__mode='k'})
 end
-local function enableNative()
- local key='floatingCombatTextCombatDamage_v2'
+-- Blizzard's floating text has many independent CVars. Disable only supported
+-- boolean switches, including XP aliases. Some Forever world-space XP notices
+-- may have no public suppressible CVar: never modify unrelated XP UI settings.
+local nativeFCTFlags={
+ 'enableFloatingCombatText',
+ 'floatingCombatTextCombatDamage', 'floatingCombatTextCombatHealing',
+ 'floatingCombatTextCombatHealingAbsorbSelf', 'floatingCombatTextCombatHealingAbsorbTarget',
+ 'floatingCombatTextCombatLogPeriodicSpells',
+ 'floatingCombatTextCombatDamageAllAutos','floatingCombatTextCombatDamageAllHits',
+ 'floatingCombatTextPetMeleeDamage','floatingCombatTextPetSpellDamage',
+ 'floatingCombatTextAuras','floatingCombatTextDodgeParryMiss',
+ 'floatingCombatTextDamageReduction','floatingCombatTextRepChanges',
+ 'floatingCombatTextEnergyGains','floatingCombatTextPeriodicEnergyGains',
+ 'floatingCombatTextComboPoints','floatingCombatTextHonorGains',
+ 'floatingCombatTextLowManaHealth','floatingCombatTextReactiveAbilities',
+ 'floatingCombatTextFriendlyHealers','floatingCombatTextCombatState',
+ 'floatingCombatTextSpellMechanics','floatingCombatTextSpellMechanicsOther',
+ 'floatingCombatTextXPChanges','floatingCombatTextExperienceGained',
+ 'floatingCombatTextExperienceGains','floatingCombatTextExperience'
+}
+local function nativeGet(key)
  local get=GetCVar or (C_CVar and C_CVar.GetCVar)
+ if type(get)~='function' then return nil end
+ local ok,value=pcall(get,key)
+ -- Unknown / protected / numerical mode CVars must not be overwritten.
+ if ok and (value=='0' or value=='1') then return value end
+end
+local function nativeSet(key,value)
  local set=SetCVar or (C_CVar and C_CVar.SetCVar)
- if type(get)=='function' then
-  local ok,value=pcall(get,key)
-  if ok and value=='1' then return end
- end
- if type(set)=='function' then
-  local ok=pcall(set,key,'1')
-  if ok then return end
- end
- if not filterWarned then
-  filterWarned=true
-  say('Unable to enable Blizzard combat text automatically: /console floatingCombatTextCombatDamage_v2 1')
+ if type(set)~='function' then return false end
+ local ok=pcall(set,key,value)
+ return ok
+end
+local function eachNativeFlag(callback)
+ for _,base in ipairs(nativeFCTFlags) do
+  -- Forever has moved most combat text switches to *_v2, but not all.
+  local v2=base..'_v2'
+  if nativeGet(v2)~=nil then callback(v2) end
+  if nativeGet(base)~=nil then callback(base) end
  end
 end
 local function disableNative()
- local set=SetCVar or (C_CVar and C_CVar.SetCVar)
- if type(set)=='function' then pcall(set,'floatingCombatTextCombatDamage_v2','0') end
+ if not db then return end
+ db.nativeFCTBackup=type(db.nativeFCTBackup)=='table' and db.nativeFCTBackup or {}
+ eachNativeFlag(function(key)
+  local before=nativeGet(key)
+  if before~=nil then
+   -- Capture once. Never replace a user's original ON value with our own OFF.
+   if db.nativeFCTBackup[key]==nil then db.nativeFCTBackup[key]=before end
+   if before~='0' then nativeSet(key,'0') end
+  end
+ end)
+end
+local function enableNative()
+ if not db then return end
+ -- ON means ALL supported Blizzard floating-text switches are ON. Restoring
+ -- the original backup would leave some of them OFF, contrary to the toggle.
+ eachNativeFlag(function(key) nativeSet(key,'1') end)
+ if nativeGet('floatingCombatTextCombatDamage_v2')==nil
+    and nativeGet('floatingCombatTextCombatDamage')==nil
+    and not filterWarned then
+  filterWarned=true
+  say('Blizzard FCT damage switch is not exposed by this client.')
+ end
 end
 local function enableFilteredLog()
+ if not db or db.combatLogEnabled==false then return end
  if C_CombatLog and type(C_CombatLog.SetFilteredEventsEnabled)=='function' then
   pcall(C_CombatLog.SetFilteredEventsEnabled,true)
  end
 end
 local function setSource(source)
- if source~='smart' and source~='player' and source~='all' then return end
+ if source~='coverage' and source~='player' and source~='all' then return end
  db.damageSource=source
+ if source=='coverage' then db.plateDisplayEnabled=true end
  clearNumbers();clearQueues()
- if db.enabled and source=='player' then enableNative() else disableNative() end
- if source=='smart' then enableFilteredLog() end
+ if source=='player' then enableNative() else disableNative() end
+ if source=='coverage' then enableFilteredLog() end
 end
 -- Do not read, compare, stringify or calculate with protected combat amounts.
 -- Only unrelated UI coordinates and unit IDs are inspected when safely readable.
@@ -412,6 +525,86 @@ local function isPersonalTarget(unit,plate)
  end
  return false,false
 end
+-- Nameplate alias resolution never reads secret damage data. It only maps
+-- the familiar `target` token to an existing nameplate frame.
+local function livePlateForUnit(unit)
+ if C_NamePlate and type(C_NamePlate.GetNamePlateForUnit)=='function' then
+  local ok,plate=pcall(C_NamePlate.GetNamePlateForUnit,unit)
+  if ok and plate then return plate end
+ end
+ local guid=safeGUID(unit)
+ for token,plate in pairs(plates) do
+  if type(UnitIsUnit)=='function' then
+   local ok,same=pcall(UnitIsUnit,token,unit)
+   if ok and safeValue(same) and same==true then return plate end
+  end
+  if guid and (plateGuids[token]==guid or safeGUID(token)==guid) then return plate end
+ end
+end
+local function coverageIsSolo()
+ if type(IsInGroup)=='function' then
+  local ok,grouped=pcall(IsInGroup)
+  if not ok or not safeValue(grouped) then return false end
+  if grouped then return false end
+ end
+ if type(IsInRaid)=='function' then
+  local ok,raid=pcall(IsInRaid)
+  if not ok or not safeValue(raid) then return false end
+  if raid then return false end
+ end
+ return true
+end
+local function coverageTrack(unit,spellCast)
+ if not db or db.damageSource~='coverage' or not safeValue(unit) or type(unit)~='string' then return end
+ if spellCast then
+  coverageCastAt=GetTime()
+  coverageCastUntil=coverageCastAt+COVERAGE_CAST_SPREAD
+  coverageCastPlates=setmetatable({}, {__mode='k'})
+  -- Snapshot the nameplates present at cast time; a newly recycled unit
+  -- must not inherit this short AoE attribution window.
+  for _,candidate in pairs(plates) do coverageCastPlates[candidate]=true end
+ end
+ local plate=livePlateForUnit(unit)
+ if not plate then return end
+ coverageTargets[plate]=GetTime()+COVERAGE_TARGET_LIFETIME
+ coverageStats.tracked=coverageStats.tracked+1
+end
+local function coverageOwnTarget(unit,plate)
+ local authorized=isPersonalTarget(unit,plate)
+ if authorized then return true end
+ local now=GetTime()
+ local expires=coverageTargets[plate]
+ if expires~=nil and expires>=now then return true end
+ -- A spell can hit multiple nameplates at once. A very short, post-cast
+ -- window allows the first impact on each extra enemy to establish tracking
+ -- for subsequent DoT ticks. This is a solo-only visual fallback, not proof
+ -- of personal ownership of victim-only UNIT_COMBAT events.
+ if now<=coverageCastUntil and coverageCastPlates[plate] and unit:match('^nameplate%d+$') then
+  if type(UnitCanAttack)=='function' then
+   local ok,hostile=pcall(UnitCanAttack,'player',unit)
+   if ok and safeValue(hostile) and hostile==false then return false end
+  end
+  coverageTargets[plate]=now+COVERAGE_TARGET_LIFETIME
+  coverageStats.tracked=coverageStats.tracked+1
+  return true
+ end
+ return false
+end
+local function coverageKind(school,notice)
+ if notice then return 'unknown' end
+ if safeValue(school) and type(school)=='number' then
+  if school==1 then return 'physical' end
+  if school>1 then return 'magical' end
+ end
+ return 'unknown'
+end
+local function coverageRecord(kind)
+ coverageStats[kind]=(coverageStats[kind] or 0)+1
+end
+local function coverageAliasDuplicate(plate,action,now)
+ local seen=coveragePlateEvents[plate]
+ return seen and now-seen.at<=COVERAGE_ALIAS_WINDOW and seen.action==action
+end
 local function safeDead(unit)
  if type(UnitIsDead)~='function' then return false end
  local ok,dead=pcall(UnitIsDead,unit)
@@ -450,14 +643,40 @@ local function recentForPlate(plate)
  end
 end
 local function anchorNumber(fs,hit,x,y)
- if hit.position then fs:SetPoint('CENTER',UIParent,'BOTTOMLEFT',hit.position.x+x,hit.position.y+y)
- else fs:SetPoint('CENTER',hit.plate,'TOP',x,y) end
+ if hit.detached and hit.position then
+  fs:SetPoint('CENTER',fxLayer,'BOTTOMLEFT',hit.position.x+x,hit.position.y+y)
+ elseif hit.anchor then
+  fs:SetPoint('CENTER',hit.anchor,'CENTER',x,y)
+ elseif hit.position then
+  fs:SetPoint('CENTER',UIParent,'BOTTOMLEFT',hit.position.x+x,hit.position.y+y)
+ else
+  fs:SetPoint('CENTER',hit.plate,'TOP',x,y)
+ end
 end
 -- All trajectory arithmetic uses user configuration and elapsed time only.
 -- Protected damage values never enter this function.
+local function verticalMotionY(hit,value)
+ local start=hit.startY or 0
+ return start+(value-start)*(hit.vdir or 1)
+end
 local function profileMotionAt(hit,p)
  local mode=hit.mode or 'arc'
- if mode=='popup' then
+ if mode=='pow' then
+  -- Classic Blizzard FCT reference: critical text grows 30 -> 60 in .05s,
+  -- shrinks to 30 by .20s, then scrolls and fades. The crit burst affects
+  -- scale only; both crits and regular hits travel in the selected direction.
+  local scale=1
+  if hit.powEnabled and hit.critical then
+   local phase=math.min(1,p/math.max(.01,hit.powPhaseDuration or .11))
+   local ratio=math.max(.01,math.min(.99,hit.powRatio or .25))
+   local a,b,c=hit.powInitScale or 1,hit.powMidScale or 2,hit.powEndScale or 1
+   if phase<ratio then scale=a+(b-a)*phase/ratio
+   else scale=b+(c-b)*(phase-ratio)/(1-ratio) end
+  end
+  local x=(hit.dir or 1)*(hit.travel or 0)*p
+  local y=verticalMotionY(hit,(hit.startY or 0)+(hit.rise or 0)*p)
+  return x,y,scale
+ elseif mode=='popup' then
   local intro=math.max(.05,hit.intro or .18)
   local hold=math.min(.9,hit.hold or .22)
   local peak=hit.peak or 1.8
@@ -472,20 +691,20 @@ local function profileMotionAt(hit,p)
    scale=1+(peak-1)*(1-t)*(1-t)
   end
   local travel=1-(1-p)*(1-p)
-  return hit.dir*(hit.travel or 0)*travel,hit.startY+hit.rise*travel,scale
+  return hit.dir*(hit.travel or 0)*travel,verticalMotionY(hit,hit.startY+hit.rise*travel),scale
  elseif mode=='float' then
   local travel=1-math.pow(1-p,1.55)
   local sway=math.sin(p*math.pi*3)*(hit.sway or 0)*(1-p*.25)
-  return hit.dir*((hit.drift or 0)*p+sway),hit.startY+hit.rise*travel,1
+  return hit.dir*((hit.drift or 0)*p+sway),verticalMotionY(hit,hit.startY+hit.rise*travel),1
  elseif mode=='bounce' then
   local decay=hit.decay or 3
   local bounce=math.abs(math.sin(3.5*math.pi*p))*math.exp(-decay*p)
   local travel=1-math.exp(-4*p)
   local lift=hit.rise*travel+hit.rise*.4*bounce
   local scale=1+((hit.peak or 1.5)-1)*bounce
-  return hit.dir*(hit.travel or 0)*(.75*p+.25*bounce),hit.startY+lift,scale
+  return hit.dir*(hit.travel or 0)*(.75*p+.25*bounce),verticalMotionY(hit,hit.startY+lift),scale
  else
-  return hit.dir*hit.arc*p,hit.startY+hit.rise*p+hit.curve*4*p*(1-p),1
+  return hit.dir*hit.arc*p,verticalMotionY(hit,hit.startY+hit.rise*p+hit.curve*4*p*(1-p)),1
  end
 end
 -- Apply positional offsets to every style, whether attached to a nameplate
@@ -500,32 +719,12 @@ local function fadeAt(hit,p)
  return math.max(0,1-(p-fadeStart)/(1-fadeStart))
 end
 
--- Only the dedicated final-hit overlay shakes: no movement of the nameplate
--- or ordinary damage numbers. One second of soft oscillation and a quadratic
--- ease-out avoid the sudden, harsh 0.42-second shake used in v0.7.18.
-local OVERKILL_SHAKE_TIME=1.0
-local overkillShakeAmplitudes={
- light={2.5,1.25},
- medium={5,2.5},
- strong={8,4}
-}
-local function overkillShakeAt(t,intensity)
- if t<=0 or t>=OVERKILL_SHAKE_TIME then return 0,0 end
- local amplitude=overkillShakeAmplitudes[intensity] or overkillShakeAmplitudes.medium
- local progress=t/OVERKILL_SHAKE_TIME
- local strength=1-progress
- strength=strength*strength
- -- Two low-frequency continuous sine waves: small, smoothly fading motion.
- return math.sin(t*math.pi*12)*amplitude[1]*strength,
-        math.sin(t*math.pi*15)*amplitude[2]*strength
-end
-
--- The independent frame follows the living plate, then freezes at the last
--- valid top-center position if Blizzard removes/recycles the nameplate.
--- Shake offsets are identical in both anchoring modes; never use screen center.
+-- Overkill follows the selected Arc/Popup/Float/Bounce/POW animation.
+-- Only ordinary animation positions are evaluated here, never secret hit values.
+-- The detached overlay follows its original nameplate, or its cached location.
 local function placeOverkill(fx,rise)
- local x=fx.shakeX or 0
- local y=(fx.baseY or 8)+(rise or 0)+(fx.shakeY or 0)
+ local x=fx.travelX or 0
+ local y=(fx.baseY or 8)+(rise or 0)
  fx.frame:ClearAllPoints()
  if fx.frozen then
   if not fx.position then return false end
@@ -553,13 +752,23 @@ end
 local function detachNumbers(plate,position)
  for _,hit in ipairs(active) do
   if hit.plate==plate and not hit.detached then
-   hit.position=position or platePositions[plate] or hit.position
+   local lastPosition=position or platePositions[plate] or hit.position
    hit.detached=true
-   hit.fs:SetParent(fxLayer)
-   hit.fs:ClearAllPoints()
-   local p=math.min(1,hit.t/math.max(.1,hit.duration))
-   local x,y=motionAt(hit,p)
-   anchorNumber(hit.fs,hit,x,y)
+   hit.anchor=nil
+   if lastPosition then
+    hit.position=lastPosition
+    hit.fs:SetParent(fxLayer)
+    hit.fs:ClearAllPoints()
+    local p=math.min(1,hit.t/math.max(.1,hit.duration))
+    local x,y=motionAt(hit,p)
+    anchorNumber(hit.fs,hit,x,y)
+   else
+    -- Never let an old hit follow an unrelated unit when a plate is reused.
+    hit.suppressed=true
+    hit.fs:Hide()
+    releaseStatusLabel(hit)
+    hit.fs:SetParent(fxLayer)
+   end
   end
  end
 end
@@ -637,15 +846,19 @@ local function spawnFinalNumberAt(info,plate,forcedPosition,forceFrozen)
   return false
  end
  local frame=makeOverkillFrame()
+ local fm=_G.ShaaenFCTFrameManager
+ local motion=fm and fm.BuildPresetMotion and fm:BuildPresetMotion(db.overkillAnimationPreset,true)
  local fx={frame=frame,plate=plate,position=position,frozen=frozen,
-  baseY=8,rise=0,t=0,duration=db.overkillDuration}
+  baseY=8,rise=0,travelX=0,t=0,duration=motion and motion.duration or (db.duration or .9),
+  motion=motion,lastScale=1}
  local ok=pcall(function()
   frame:SetParent(fxLayer)
   frame:SetAlpha(1)
   setFont(frame.number,db.size*db.critScale,db.critFont)
   frame.number:SetTextColor(1,.85,.20)
   frame.number:SetText(info.amount)
-  if not placeOverkill(fx,0) then error('nameplate position unavailable') end
+  if motion and fm and fm.MotionAt then fx.travelX,fx.rise=fm:MotionAt(motion,0) end
+  if not placeOverkill(fx,fx.rise) then error('nameplate position unavailable') end
   frame:Show()
  end)
  if not ok then
@@ -703,46 +916,82 @@ local function playerHealAnchor()
  return UIParent
 end
 local function placePlayerHeal(fs,anchor,x,y)
- if anchor==UIParent then
+ if anchor and anchor._shaaenAnchor then
+  fs:SetPoint('CENTER',anchor,'CENTER',x,y)
+ elseif anchor==UIParent then
   fs:SetPoint('CENTER',UIParent,'CENTER',x,y-95)
  else
   fs:SetPoint('CENTER',anchor,'TOP',x,y)
  end
 end
-local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,isHeal,isGlancing,blockKind)
+local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,isHeal,isGlancing,blockKind,unverified,isXP)
  if not plate then return false end
- if not preview and (not db.enabled or (db.damageSource~='smart' and db.damageSource~='all')) then return false end
+ if not preview and (not db.enabled or (db.damageSource~='coverage' and db.damageSource~='all')) then return false end
+ local routedPlayerChannel=nil
+ if isHeal and not preview then
+  -- Heal and XP are rendered ONCE, directly at the configured channel frame.
+  -- If a channel is disabled, retain the previous player/nameplate anchor.
+  local fm=_G.ShaaenFCTFrameManager
+  local id=isXP and 'extra' or 'healingReceived'
+  if fm and fm:IsEnabled(id) then
+   local anchor=fm:Anchor(id,4)
+   if anchor then plate=anchor;routedPlayerChannel=id end
+  end
+ end
  local removed=not isHeal and allowRemoved and recentForPlate(plate)
  -- Leave ordinary damage anchored on the Blizzard nameplate exactly as in
  -- 0.7.12. Only an already hidden/vanishing nameplate uses the overlay,
  -- after confirming it has a cached position. This branch must never require
  -- screen coordinates for ordinary hits on visible nameplates.
  local hiddenFinal=false
- if not isHeal and plate.IsShown and not plate:IsShown() and not removed then
-  if platePositions[plate] or rememberPosition(plate) then hiddenFinal=true
-  else return false end
+ if not isHeal and plate.IsShown and not removed then
+  local ok,shown=pcall(plate.IsShown,plate)
+  if not ok or not safeValue(shown) or shown~=true then
+   if platePositions[plate] or rememberPosition(plate) then hiddenFinal=true
+   else return false end
+  end
  end
  local detached=(removed and true or false) or hiddenFinal
+ local anchor
+ if not detached and not isHeal and db.plateDisplayEnabled and plateDisplay then
+  anchor=plateDisplay:Attach(plate)
+  if anchor then plateRenderStats.anchored=plateRenderStats.anchored+1
+  else plateRenderStats.fallback=plateRenderStats.fallback+1 end
+ end
  local fs=table.remove(pool)
  if not fs then fs=UIParent:CreateFontString(nil,'OVERLAY') end
- fs:SetParent((detached or isHeal) and fxLayer or plate)
+ fs:SetParent(isHeal and plate or detached and fxLayer or anchor or plate)
  fs:ClearAllPoints()
  local position=not isHeal and (removed and (removed.position or platePositions[plate]) or (hiddenFinal and platePositions[plate]) or rememberPosition(plate)) or nil
+ -- Damage Deal follows the current target nameplate; player channels
+ -- use their own anchor. Their animation presets may override the global one.
+ local dm=_G.ShaaenFCTFrameManager
+ local damageChannel=(not preview and db.damageSource=='coverage' and not isHeal
+  and not isNotice and dm and dm:IsEnabled('damageDeal')) and 'damageDeal' or nil
  local mode=db.animationStyle or 'arc'
- local offsetX=db[mode..(critical and 'CritX' or 'NormalX')] or 0
- local offsetY=db[mode..(critical and 'CritY' or 'NormalY')] or 0
+ local channel=damageChannel or routedPlayerChannel
+ if channel and dm and dm.AnimationPreset then mode=dm:AnimationPreset(channel) end
+ local offsetX=(isHeal and 0) or db[mode..(critical and 'CritX' or 'NormalX')] or 0
+ local offsetY=(isHeal and 0) or db[mode..(critical and 'CritY' or 'NormalY')] or 0
+ if damageChannel then
+  local nx,ny=dm:NameplateOffsets()
+  offsetX=offsetX+nx;offsetY=offsetY+ny
+ end
  -- Initial placement must match the selected motion profile (no first-frame jump).
  local initialY=db.startY
- if db.animationStyle=='popup' then initialY=db.popupStartY
- elseif db.animationStyle=='float' then initialY=db.floatStartY
- elseif db.animationStyle=='bounce' then initialY=db.bounceStartY end
+ if mode=='popup' then initialY=db.popupStartY
+ elseif mode=='float' then initialY=db.floatStartY
+ elseif mode=='bounce' then initialY=db.bounceStartY
+ elseif mode=='pow' then initialY=db.powStartY end
  if isHeal then placePlayerHeal(fs,plate,offsetX,initialY+offsetY)
  elseif detached and position then fs:SetPoint('CENTER',fxLayer,'BOTTOMLEFT',position.x+offsetX,position.y+initialY+offsetY)
+ elseif anchor then fs:SetPoint('CENTER',anchor,'CENTER',offsetX,initialY+offsetY)
  else fs:SetPoint('CENTER',plate,'TOP',offsetX,initialY+offsetY) end
  local fontName=critical and db.critFont or db.font
  local baseSize=db.size*(critical and db.critScale or 1)
  setFont(fs,baseSize,fontName)
- if isHeal then fs:SetTextColor(.30,1,.43)
+ if isXP then fs:SetTextColor(.72,.43,1) -- Violet XP; incoming healing stays green
+ elseif isHeal then fs:SetTextColor(.30,1,.43)
  elseif isNotice=='MISS' then fs:SetTextColor(.78,.84,.91)
  elseif isNotice=='DODGE' then fs:SetTextColor(1,.77,.39)
  elseif isNotice=='PARRY' then fs:SetTextColor(.92,.94,.96)
@@ -750,13 +999,17 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
  elseif blockKind then fs:SetTextColor(.73,.77,.83)
  elseif isGlancing then fs:SetTextColor(.84,.87,.91)
  elseif critical then fs:SetTextColor(1,.86,.12)
+ elseif unverified then fs:SetTextColor(.76,.84,.93)
  else fs:SetTextColor(1,1,1) end
+ if (damageChannel or routedPlayerChannel) and dm then
+  dm:StyleCombatText(fs,damageChannel or routedPlayerChannel,critical,1)
+ end
  -- A secret amount is sent ONLY to the UI setter: no tostring, comparison or math.
  local ok=pcall(function() fs:SetText(amount) end)
  if not ok then fs:Hide();fs:SetParent(UIParent);pool[#pool+1]=fs;return false end
  -- A different direction can be selected for each animation profile.
  -- Only user settings (never secret combat values) are inspected here.
- local directionKey=({arc='direction',popup='popupDirection',float='floatDirection',bounce='bounceDirection'})[mode] or 'direction'
+ local directionKey=({arc='direction',popup='popupDirection',float='floatDirection',bounce='bounceDirection',pow='powDirection'})[mode] or 'direction'
  local choice=db[directionKey] or 'alternate'
  directionIndex=directionIndex+1
  local dir
@@ -764,6 +1017,12 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
  elseif choice=='right' then dir=1
  elseif choice=='random' then dir=(math.random(2)==1) and -1 or 1
  else dir=(directionIndex%2==0) and 1 or -1 end
+ local verticalKey=({arc='verticalDirection',popup='popupVerticalDirection',float='floatVerticalDirection',bounce='bounceVerticalDirection',pow='powVerticalDirection'})[mode] or 'verticalDirection'
+ local verticalChoice=db[verticalKey] or 'up'
+ local vdir=1
+ if verticalChoice=='down' then vdir=-1
+ elseif verticalChoice=='alternate' then vdir=(directionIndex%2==0) and 1 or -1
+ elseif verticalChoice=='random' then vdir=(math.random(2)==1) and 1 or -1 end
  local duration,startY,rise,arc,curve,fade=db.duration,db.startY,db.rise,db.arc,db.curve,db.fade
  local peak,intro,hold,drift,sway,decay,travel
  if mode=='popup' then
@@ -777,22 +1036,40 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
   duration,startY,rise,arc,curve,fade=db.bounceDuration,db.bounceStartY,db.bounceHeight,0,0,db.bounceFade
   peak,decay=db.bouncePeak,db.bounceDecay
   travel=db.bounceTravel
+ elseif mode=='pow' then
+  duration,startY,rise,arc,curve,fade=db.powDuration,db.powStartY,db.powRise,0,0,db.powFade
+  travel=db.powTravel
  else mode='arc' end
  fs:SetAlpha(1);fs:Show()
- local hit={fs=fs,plate=plate,position=position,detached=detached,heal=isHeal,t=0,dir=dir,mode=mode,
+ local prefix,suffix
+ if isHeal and not isXP then
+  prefix=makeHealAffix(fs,'+',fontName,baseSize,'prefix')
+  suffix=makeHealAffix(fs,'HP',fontName,baseSize,'suffix')
+ end
+ local hit={healPrefix=prefix,healSuffix=suffix,fs=fs,plate=plate,anchor=anchor,position=position,detached=detached,heal=isHeal,t=0,dir=dir,vdir=vdir,mode=mode,
   duration=duration,startY=startY,rise=rise,arc=arc,curve=curve,fade=fade,
   peak=peak,intro=intro,hold=hold,drift=drift,sway=sway,decay=decay,travel=travel,
   offsetX=offsetX,offsetY=offsetY,
-  baseSize=baseSize,fontName=fontName,lastScale=1}
+  powEnabled=db.powEnabled,critical=critical,
+  powPhaseDuration=db.powPhaseDuration,powRatio=db.powRatio,
+  powInitScale=db.powInitScale,powMidScale=db.powMidScale,powEndScale=db.powEndScale,
+  baseSize=baseSize,fontName=fontName,lastScale=1,xp=isXP,channel=damageChannel or routedPlayerChannel}
  if not isNotice and not isHeal then
   if blockKind then hit.statusLabel=createStatusLabel(fs,fontName,baseSize,'BLOCKED')
   elseif isGlancing then hit.statusLabel=createStatusLabel(fs,fontName,baseSize,'GLANCING') end
  end
- active[#active+1]=hit
+  active[#active+1]=hit
+  -- The five optional frames mirror genuine events; original nameplate and
+  -- player anchors are preserved to avoid breaking kill / Coverage attribution.
+  if not preview and _G.ShaaenFCTFrameManager then
+   local fm=_G.ShaaenFCTFrameManager
+   -- Player heal/XP channels now use the animated anchor directly; never mirror.
+   -- Damage Deal already lives on the target nameplate rather than a screen frame.
+  end
  -- A BLOCK event may report the amount BLOCKED, not damage landed. Do not
  -- promote that value to last-hit/Overkill; WOUND/DAMAGE with BLOCKED
  -- descriptor still reports real landed damage and remains eligible.
- if not preview and not isNotice and not isHeal and blockKind~="result" then
+ if not preview and not isNotice and not isHeal and blockKind~="result" and not unverified then
   lastHits[plate]={hit=hit,at=GetTime(),position=position,amount=amount,critical=critical,
    startY=startY,offsetX=offsetX,offsetY=offsetY}
   -- The final UNIT_COMBAT may arrive after PARTY_KILL; the ribbon uses
@@ -804,10 +1081,41 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
  end
  return true
 end
+-- PLAYER_XP_UPDATE is sourced from the player's own XP bar, not UNIT_COMBAT.
+-- Skip the initial sample and any unreadable/secret API values.
+local function snapshotXP()
+ if type(UnitXP)~='function' or type(UnitXPMax)~='function' then return nil end
+ local ok,now,maximum=pcall(function() return UnitXP('player'),UnitXPMax('player') end)
+ if not ok or not safeValue(now) or not safeValue(maximum)
+    or type(now)~='number' or type(maximum)~='number'
+    or maximum<=0 or now<0 then return nil end
+ return now,maximum
+end
+local function showXPUpdate()
+ local now,maximum=snapshotXP()
+ if not now then playerTextStats.ignored=playerTextStats.ignored+1;return end
+ local before,beforeMax=xpPrevious,xpPreviousMax
+ xpPrevious,xpPreviousMax=now,maximum
+ if before==nil or beforeMax==nil then return end
+ local gained=now-before
+ if gained<0 and beforeMax>before then
+  -- The XP bar wrapped after a level-up.
+  gained=beforeMax-before+now
+ end
+ if gained<=0 or gained>100000000 then return end
+ if not db or not db.enabled or db.damageSource~='coverage' then return end
+ local fm=_G.ShaaenFCTFrameManager
+ if fm and fm.IsExtraVisible and not fm:IsExtraVisible('xp') then return end
+ local anchor=playerDisplay and playerDisplay:Attach('xp')
+ if not anchor then anchor=playerHealAnchor() end
+ local ok,shown=pcall(startNumber,anchor,'+'..math.floor(gained+.5)..' XP',false,false,false,nil,true,nil,nil,nil,true)
+ if ok and shown then playerTextStats.xp=playerTextStats.xp+1
+ else playerTextStats.ignored=playerTextStats.ignored+1 end
+end
 -- The client passes a display-only COMBAT_LOG_MESSAGE from Blizzard's selected
 -- combat log filter. The message contents are never decoded or inspected if secret.
 local function onFilteredCombatMessage(message,order)
- if not db or not db.enabled or db.damageSource~='smart' then return end
+ if not db or not db.enabled or db.combatLogEnabled==false or db.damageSource~='coverage' then return end
  local oldest=Enum and Enum.CombatLogMessageOrder and Enum.CombatLogMessageOrder.Oldest
  if oldest~=nil and not (issecretvalue and issecretvalue(order)) and order==oldest then
   smartStats.oldest=smartStats.oldest+1;return
@@ -824,19 +1132,25 @@ local function onFilteredCombatMessage(message,order)
  smartCredits[#smartCredits+1]={at=GetTime()}
  if #smartCredits>60 then table.remove(smartCredits,1);smartStats.expired=smartStats.expired+1 end
 end
-local function queueSmartHit(unit,plate,amount,critical,notice,isGlancing,blockKind)
+local function queueSmartHit(unit,plate,amount,critical,notice,isGlancing,blockKind,kind,action)
  -- Filtering solely by timing can accidentally pair other players' pets with
  -- our credits. The victim must be our target (or our OWN pet's target).
  local permitted,petCandidate=isPersonalTarget(unit,plate)
+ local coverageEligible=false
+ if db.damageSource=='coverage' then
+  coverageEligible=coverageOwnTarget(unit,plate)
+  if coverageEligible and not permitted then permitted=true end
+ end
  if not permitted then smartStats.discarded=smartStats.discarded+1;return end
  smartStats.queued=smartStats.queued+1
  -- Store protected damage amounts verbatim: SetText is their only consumer.
  if petCandidate then petStats.candidates=petStats.candidates+1 end
- smartPending[#smartPending+1]={at=GetTime(),unit=unit,plate=plate,amount=amount,critical=critical,notice=notice,isGlancing=isGlancing,blockKind=blockKind,petCandidate=petCandidate}
+ smartPending[#smartPending+1]={at=GetTime(),unit=unit,plate=plate,amount=amount,critical=critical,notice=notice,isGlancing=isGlancing,blockKind=blockKind,petCandidate=petCandidate,
+  coverageEligible=coverageEligible,coverageKind=kind or 'unknown',coverageAlias=(unit=='target'),coverageAction=action}
  if #smartPending>60 then table.remove(smartPending,1);smartStats.discarded=smartStats.discarded+1 end
 end
 local function processSmartHits()
- if not db or not db.enabled or db.damageSource~='smart' then return end
+ if not db or not db.enabled or db.damageSource~='coverage' then return end
  local now=GetTime()
  local i=1
  while i<=#smartCredits do
@@ -860,6 +1174,7 @@ local function processSmartHits()
     local late=recentForPlate(hit.plate)~=nil
     local ok,shown=pcall(startNumber,hit.plate,hit.amount,hit.critical,false,late,hit.notice,false,hit.isGlancing,hit.blockKind)
     if ok and shown then
+     if db.damageSource=='coverage' then coverageStats.credited=coverageStats.credited+1;coverageRecord(hit.coverageKind) end
      smartStats.matched=smartStats.matched+1
      if hit.petCandidate then petStats.matched=petStats.matched+1 end
      if not hit.notice and hit.blockKind~="result" then
@@ -877,9 +1192,25 @@ local function processSmartHits()
   local hit=smartPending[j]
   if now-hit.at>SMART_EXPIRE then
    table.remove(smartPending,j)
-   -- NEVER display an unmatched pet-target hit. It can belong to another
-   -- player's pet or a spell landing at the same instant.
-   smartStats.discarded=smartStats.discarded+1
+   -- Best-effort display of repeated DoT ticks and unmatched hits on targets
+   -- that the player cast/swang at. The victim-only event cannot prove who
+   -- attacked; never do this in a party/raid.
+   local allowed=db.damageSource=='coverage' and hit.coverageEligible and coverageIsSolo()
+   if allowed and hit.coverageAlias and coverageAliasDuplicate(hit.plate,hit.coverageAction,hit.at) then
+    allowed=false;coverageStats.aliasSkipped=coverageStats.aliasSkipped+1
+   end
+   if allowed then
+    local late=recentForPlate(hit.plate)~=nil
+    local ok,shown=pcall(startNumber,hit.plate,hit.amount,hit.critical,false,late,hit.notice,false,hit.isGlancing,hit.blockKind,true)
+    if ok and shown then
+     coverageStats.soloFallback=coverageStats.soloFallback+1
+     coverageRecord(hit.coverageKind)
+     -- Victim-only solo fallback is not evidence of a personal killing blow.
+    else smartStats.failed=smartStats.failed+1 end
+   else
+    smartStats.discarded=smartStats.discarded+1
+    if db.damageSource=='coverage' then coverageStats.unverified=coverageStats.unverified+1 end
+   end
   end
  end
 end
@@ -1030,7 +1361,7 @@ local function resolvePersonalKillSignals()
  end
 end
 local function inferRecentlyRemovedKills()
- if not db or not db.enabled or not db.showKillingBlow or db.damageSource~='smart' then return end
+ if not db or not db.enabled or not db.showKillingBlow or db.damageSource~='coverage' then return end
  local now=GetTime()
  for _,entry in pairs(recentPlates) do
   local plate=entry.plate
@@ -1089,7 +1420,12 @@ engine:SetScript('OnUpdate',function(_,elapsed)
  if plateCacheTick>=.08 then
   plateCacheTick=0
   for unit,plate in pairs(plates) do
-   if not plate.IsShown or plate:IsShown() then
+   local shown=true
+   if plate.IsShown then
+    local ok,result=pcall(plate.IsShown,plate)
+    shown=ok and safeValue(result) and result==true
+   end
+   if shown then
     rememberPosition(plate)
     if isUnitTarget(unit) then lastTargetPlate,lastTargetAt=plate,GetTime() end
    end
@@ -1101,27 +1437,52 @@ engine:SetScript('OnUpdate',function(_,elapsed)
   local p=math.min(1,a.t/math.max(.1,a.duration))
   if p>=1 then
    releaseStatusLabel(a)
+   releaseHealAffixes(a)
    a.fs:Hide();a.fs:SetParent(UIParent);pool[#pool+1]=a.fs;table.remove(active,i)
   elseif not a.suppressed then
    if not a.detached and not a.heal then
-    if a.plate.IsShown and not a.plate:IsShown() then
+    local shown=true
+    if a.plate.IsShown then
+     local ok,value=pcall(a.plate.IsShown,a.plate)
+     shown=ok and safeValue(value) and value==true
+    end
+    if not shown then
      a.position=platePositions[a.plate] or a.position
      a.detached=true
+     a.anchor=nil
      a.fs:SetParent(fxLayer)
-    else
+     if not a.position then
+      a.suppressed=true
+      a.fs:Hide()
+      releaseStatusLabel(a)
+     end
+    elseif not a.anchor then
+     -- Independent anchors move with the plate: no per-frame coordinate read.
      a.position=rememberPosition(a.plate) or a.position
     end
    end
+   if not a.suppressed then
    local x,y,scale=motionAt(a,p)
    -- Popup and bounce animate text size; normal hits don't update fonts per frame.
    if scale and math.abs(scale-(a.lastScale or 1))>=.035 then
-    setFont(a.fs,math.max(5,a.baseSize*scale),a.fontName)
+    local fm=a.channel and _G.ShaaenFCTFrameManager
+    if fm and fm:IsEnabled(a.channel) then
+     fm:StyleCombatText(a.fs,a.channel,a.critical,scale)
+    else setFont(a.fs,math.max(5,a.baseSize*scale),a.fontName) end
     if a.statusLabel then setFont(a.statusLabel,math.max(9,a.baseSize*scale*.40),a.fontName) end
+    if a.healPrefix then setFont(a.healPrefix,math.max(10,a.baseSize*scale*.8),a.fontName) end
+    if a.healSuffix then setFont(a.healSuffix,math.max(10,a.baseSize*scale*.8),a.fontName) end
     a.lastScale=scale
    end
    local alpha=fadeAt(a,p)
+   if a.channel and _G.ShaaenFCTFrameManager then
+    local c=_G.ShaaenFCTFrameManager:Setting(a.channel)
+    if c and c.style then alpha=alpha*c.style.opacity end
+   end
    a.fs:SetAlpha(alpha)
    if a.statusLabel then a.statusLabel:SetAlpha(alpha) end
+   if a.healPrefix then a.healPrefix:SetAlpha(alpha) end
+   if a.healSuffix then a.healSuffix:SetAlpha(alpha) end
    a.fs:ClearAllPoints()
    if a.heal then
     placePlayerHeal(a.fs,a.plate,x,y)
@@ -1129,6 +1490,7 @@ engine:SetScript('OnUpdate',function(_,elapsed)
     a.fs:SetPoint('CENTER',fxLayer,'BOTTOMLEFT',a.position.x+x,a.position.y+y)
    else
     anchorNumber(a.fs,a,x,y)
+   end
    end
   end
  end
@@ -1152,11 +1514,20 @@ engine:SetScript('OnUpdate',function(_,elapsed)
     releaseOverkill(fx)
     table.remove(overkills,i)
    else
-    local alpha=1
-    if p>.62 then alpha=1-(p-.62)/.38 end
+    local motion=fx.motion
+    local fadeStart=math.min(.95,math.max(0,((motion and motion.fade) or 62)/100))
+    local alpha=p<=fadeStart and 1 or math.max(0,1-(p-fadeStart)/(1-fadeStart))
     fx.frame:SetAlpha(alpha)
-    fx.rise=33*p+12*4*p*(1-p)
-    fx.shakeX,fx.shakeY=overkillShakeAt(fx.t,db.overkillShakeIntensity)
+    if motion and _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.MotionAt then
+     local x,y,scale=_G.ShaaenFCTFrameManager:MotionAt(motion,p)
+     fx.travelX,fx.rise=x,y
+     if scale and math.abs(scale-(fx.lastScale or 1))>=.035 then
+      setFont(fx.frame.number,math.max(5,db.size*db.critScale*scale),db.critFont)
+      fx.lastScale=scale
+     end
+    else
+     fx.rise=33*p+12*4*p*(1-p)
+    end
     local ok,placed=pcall(placeOverkill,fx,fx.rise)
     if not ok or not placed then
      releaseOverkill(fx)
@@ -1166,20 +1537,38 @@ engine:SetScript('OnUpdate',function(_,elapsed)
    end
   end
  end
- if db and db.enabled and (db.damageSource=='smart' or db.damageSource=='all') then
-  if db.damageSource=='smart' then processSmartHits() end
+ if db and db.enabled and (db.damageSource=='coverage' or db.damageSource=='all') then
+  if db.damageSource=='coverage' then processSmartHits() end
   resolvePersonalKillSignals()
-  if db.damageSource=='smart' then inferRecentlyRemovedKills() end
+  -- Preserve original kill attribution; Coverage uses its own verification rules.
   processKillingBlows()
   for unit,entry in pairs(recentPlates) do
    if GetTime()-entry.at>DEATH_GRACE then recentPlates[unit]=nil end
   end
   smartTick=smartTick+elapsed
-  if db.damageSource=='smart' and smartTick>3 then smartTick=0;enableFilteredLog() end
+  if db.damageSource=='coverage' and smartTick>3 then smartTick=0;enableFilteredLog() end
  end
 end)
 -- UI helpers. Compact charcoal/orange typographic style inspired by
 -- clean WoW addon suites. All UI font faces remain user-configurable.
+-- Settings color palettes apply only to the addon configuration window.
+-- Combat damage colors and the independent Overkill FX never use this palette.
+local uiButtons,uiAccentTexts,uiAccentTextures={},{},{}
+local UI_COLOR_STYLES={
+ ember={name='Ember Orange',accent={1,.59,.30},soft={1,.77,.54},window={.067,.078,.094},sidebar={.080,.092,.113},button={.135,.15,.19},hover={.85,.42,.15}},
+ glacier={name='Glacier Blue',accent={.34,.72,1},soft={.69,.87,1},window={.063,.080,.104},sidebar={.073,.101,.132},button={.116,.163,.206},hover={.20,.53,.82}},
+ emerald={name='Emerald',accent={.33,.87,.62},soft={.68,1,.84},window={.057,.080,.073},sidebar={.070,.103,.092},button={.112,.160,.139},hover={.17,.64,.39}},
+ amethyst={name='Amethyst',accent={.78,.58,1},soft={.89,.77,1},window={.081,.072,.107},sidebar={.104,.084,.134},button={.164,.137,.207},hover={.55,.31,.80}},
+ graphite={name='Graphite',accent={.84,.87,.92},soft={1,1,1},window={.073,.079,.091},sidebar={.091,.098,.111},button={.155,.164,.181},hover={.60,.66,.74}},
+}
+local function currentUISkin()
+ return UI_COLOR_STYLES[db and db.uiColorStyle] or UI_COLOR_STYLES.ember
+end
+local function tintTexture(tx,c,a)
+ if not tx or not c then return end
+ if tx.SetColorTexture then tx:SetColorTexture(c[1],c[2],c[3],a or 1)
+ else tx:SetTexture('Interface\\Buttons\\WHITE8X8');tx:SetVertexColor(c[1],c[2],c[3],a or 1) end
+end
 local function trackUI(fs,size)
  setFont(fs,size,db.uiFont or defaultUIFont)
  uiTextEntries[#uiTextEntries+1]={fs=fs,size=size}
@@ -1187,6 +1576,9 @@ end
 local function refreshUIFont()
  for _,item in ipairs(uiTextEntries) do
   setFont(item.fs,item.size,db.uiFont or defaultUIFont)
+ end
+ if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.ApplyFrameTheme then
+  _G.ShaaenFCTFrameManager:ApplyFrameTheme()
  end
 end
 
@@ -1203,8 +1595,27 @@ local function button(parent,caption,x,y,width,height,click,accent)
  if width==499 and x==220 and parent._shaaenOptionPanel then
   b:SetPoint('TOPRIGHT',parent,'TOPRIGHT',-36,y)
  end
- colorTexture(b,accent and .24 or .135,accent and .17 or .15,accent and .14 or .19,1)
+ local background=colorTexture(b,accent and .24 or .135,accent and .17 or .15,accent and .14 or .19,1)
  local stripe=fixedTexture(b,'TOPLEFT',0,0,2,height or 30,accent and .98 or .29,accent and .52 or .32,accent and .27 or .38,1)
+ local hover=b:CreateTexture(nil,'BACKGROUND',nil,1)
+ hover:SetAllPoints(b);tintTexture(hover,currentUISkin().hover)
+ hover:SetAlpha(0)
+ local function animateHover(self,target)
+  self._hoverTarget=target
+  self:SetScript('OnUpdate',function(frame,elapsed)
+   local old=hover:GetAlpha()
+   local nextAlpha=old+(frame._hoverTarget-old)*math.min(1,elapsed*16)
+   if math.abs(nextAlpha-frame._hoverTarget)<.008 then
+    nextAlpha=frame._hoverTarget;frame:SetScript('OnUpdate',nil)
+   end
+   hover:SetAlpha(nextAlpha)
+  end)
+ end
+ b:SetScript('OnEnter',function(self) animateHover(self,.27) end)
+ b:SetScript('OnLeave',function(self) animateHover(self,0) end)
+ b._skinStripe=stripe;b._skinHover=hover;b._skinAccent=accent
+ b._skinBackground=background
+ uiButtons[#uiButtons+1]=b
  local t=b:CreateFontString(nil,'OVERLAY')
  t:SetPoint('CENTER');trackUI(t,12);t:SetText(caption)
  t:SetTextColor(1,accent and .81 or .91,accent and .62 or .95)
@@ -1212,20 +1623,55 @@ local function button(parent,caption,x,y,width,height,click,accent)
  b:SetScript('OnClick',click or function() end)
  return b
 end
-local function header(parent,title,subtitle)
- label(parent,title,215,-90,24,.98,.98,.99)
- label(parent,subtitle,215,-125,12,.61,.66,.72)
- local rule=fixedTexture(parent,'TOPLEFT',215,-148,505,1,.25,.28,.33,.85)
- rule:SetPoint('TOPRIGHT',parent,'TOPRIGHT',-35,-148)
- fixedTexture(parent,'TOPLEFT',215,-148,60,2,.94,.50,.25,1)
+-- Switches use textures rather than decorative bullet glyphs. The whole row is clickable.
+local function toggleRow(parent,caption,y,onClick)
+ local row=button(parent,caption,220,y,499,31,onClick)
+ row.caption:ClearAllPoints()
+ row.caption:SetPoint('LEFT',row,'LEFT',14,0)
+ row.caption:SetJustifyH('LEFT')
+ -- Shared ON/OFF slider typography for every addon settings row. This uses
+ -- the selectable interface font, including any LibSharedMedia font choice.
+ local track=CreateFrame('Frame',nil,row)
+ track:SetSize(68,24);track:SetPoint('RIGHT',row,'RIGHT',-11,0)
+ local bg=track:CreateTexture(nil,'ARTWORK')
+ bg:SetAllPoints(track)
+ local knob=track:CreateTexture(nil,'OVERLAY')
+ knob:SetSize(19,19)
+ local onText=track:CreateFontString(nil,'OVERLAY')
+ onText:SetPoint('CENTER',track,'CENTER',0,0)
+ trackUI(onText,11)
+ function row:RefreshSwitch(on)
+  local skin=currentUISkin()
+  tintTexture(bg,on and skin.accent or {.26,.30,.37},1)
+  tintTexture(knob,{.97,.98,1},1)
+  knob:ClearAllPoints()
+  knob:SetPoint(on and 'RIGHT' or 'LEFT',track,on and 'RIGHT' or 'LEFT',on and -3 or 3,0)
+  onText:SetText(on and 'ON' or 'OFF')
+  onText:SetTextColor(on and .16 or .96,on and .18 or .97,on and .22 or .99)
+  onText:ClearAllPoints()
+  onText:SetPoint('CENTER',track,'CENTER',on and -12 or 12,0)
+ end
+ row._switchTrack=track
+ return row
+end
+local function header(parent,title,subtitle,settingsPage)
+ local shift=settingsPage and 44 or 0
+ label(parent,title,215,-90-shift,24,.98,.98,.99)
+ label(parent,subtitle,215,-125-shift,12,.61,.66,.72)
+ local rule=fixedTexture(parent,'TOPLEFT',215,-148-shift,505,1,.25,.28,.33,.85)
+ rule:SetPoint('TOPRIGHT',parent,'TOPRIGHT',-35,-148-shift)
+ local accentRule=fixedTexture(parent,'TOPLEFT',215,-148-shift,60,2,.94,.50,.25,1)
+ uiAccentTextures[#uiAccentTextures+1]=accentRule
 end
 local function section(parent,title,y)
- label(parent,title,220,y,12,1,.62,.35)
+ local fs=label(parent,title,220,y,12,1,.62,.35)
+ uiAccentTexts[#uiAccentTexts+1]=fs
 end
 local function valueSlider(parent,key,title,y,formatSuffix)
  local r=ranges[key]
  label(parent,title,222,y,13,.89,.92,.95)
  local value=label(parent,'',671,y,13,1,.72,.42)
+ uiAccentTexts[#uiAccentTexts+1]=value
  value:ClearAllPoints();value:SetPoint('TOPRIGHT',parent,'TOPRIGHT',-32,y)
  value:SetWidth(52);value:SetJustifyH('RIGHT')
  local slider=CreateFrame('Slider',nil,parent)
@@ -1247,6 +1693,9 @@ local function valueSlider(parent,key,title,y,formatSuffix)
   v=math.max(r[1],math.min(r[2],v))
   db[key]=math.floor(v*1000+.5)/1000
   value:SetText(string.format('%.'..r[4]..'f',db[key])..(formatSuffix or ''))
+  if (key=='size' or key=='critScale') and _G.ShaaenFCTFrameManager then
+   _G.ShaaenFCTFrameManager:Refresh()
+  end
  end
  slider:SetScript('OnValueChanged',function(_,n) show(n) end)
  slider:SetValue(db[key]);show(db[key])
@@ -1254,9 +1703,9 @@ local function valueSlider(parent,key,title,y,formatSuffix)
 end
 local function createWindow()
  if window then return window end
- uiTextEntries={}
+ uiTextEntries={};uiButtons={};uiAccentTexts={};uiAccentTextures={}
  local w=CreateFrame('Frame',nil,UIParent)
- window=w
+ -- Cache only after the full UI has been constructed successfully.
  -- Reserve space for a persistent bottom action bar on every tab.
  local minWidth,minHeight,maxWidth,maxHeight=755,760,1100,940
  local function clampSize(n,minimum,maximum)
@@ -1264,6 +1713,8 @@ local function createWindow()
   return math.max(minimum,math.min(maximum,n))
  end
  w:SetSize(clampSize(db.windowWidth,minWidth,maxWidth),clampSize(db.windowHeight,minHeight,maxHeight))
+ w:SetScale((db.windowScale or 100)/100)
+ w:SetAlpha((db.windowOpacity or 100)/100)
  w:SetPoint('CENTER',UIParent,'CENTER',
   type(db.windowX)=='number' and db.windowX or 0,
   type(db.windowY)=='number' and db.windowY or 0)
@@ -1292,13 +1743,24 @@ local function createWindow()
  local responsiveLayouts={}
  local function addResponsive(fn) responsiveLayouts[#responsiveLayouts+1]=fn end
  local function layoutTabs()
-  local extra=math.max(0,(w:GetWidth() or minWidth)-minWidth)
-  for _,fn in ipairs(responsiveLayouts) do fn(extra) end
+  local width=w:GetWidth() or minWidth
+  local height=w:GetHeight() or minHeight
+  local extra=math.max(0,width-minWidth)
+  for _,fn in ipairs(responsiveLayouts) do fn(extra,height) end
+  -- Independent panels own their sub-tabs and live controls. Reflow on every
+  -- window resize, not only on the first tab opening.
+  if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.RelayoutOptions then
+   _G.ShaaenFCTFrameManager:RelayoutOptions(width,height)
+  end
+  if _G.ShaaenFCTProfiles and _G.ShaaenFCTProfiles.RelayoutOptions then
+   _G.ShaaenFCTProfiles:RelayoutOptions(width,height)
+  end
  end
  w:SetScript('OnSizeChanged',function() layoutTabs() end)
- colorTexture(w,.067,.078,.094,.99)
+ local windowBG=colorTexture(w,.067,.078,.094,.99)
  -- Stretch decorative panels with the window; controls retain safe fixed positions.
  local topEdge=fixedTexture(w,'TOPLEFT',0,0,755,3,.93,.48,.24,1)
+ uiAccentTextures[#uiAccentTextures+1]=topEdge
  topEdge:ClearAllPoints();topEdge:SetPoint('TOPLEFT',w,'TOPLEFT');topEdge:SetPoint('TOPRIGHT',w,'TOPRIGHT')
  local topDivider=fixedTexture(w,'TOPLEFT',0,-68,755,1,.20,.24,.29,1)
  topDivider:ClearAllPoints();topDivider:SetPoint('TOPLEFT',w,'TOPLEFT',0,-68)
@@ -1310,9 +1772,30 @@ local function createWindow()
  resizeGrip:SetSize(24,24);resizeGrip:SetPoint('BOTTOMRIGHT',w,'BOTTOMRIGHT',-2,2)
  if resizeGrip.SetFrameLevel and w.GetFrameLevel then resizeGrip:SetFrameLevel(w:GetFrameLevel()+30) end
  resizeGrip:EnableMouse(true);resizeGrip:RegisterForDrag('LeftButton')
- for index=1,3 do
-  fixedTexture(resizeGrip,'BOTTOMRIGHT',-(index*5),index*5,3,3,1,.59,.29,.85)
+ -- A visible, theme-colored corner grip: the previous transparent hit-area
+ -- was nearly impossible to find.  Use native textures (no missing assets).
+ local gripSurface=resizeGrip:CreateTexture(nil,'BACKGROUND')
+ gripSurface:SetAllPoints(resizeGrip)
+ gripSurface:SetTexture('Interface\\Buttons\\WHITE8X8')
+ gripSurface:SetVertexColor(.12,.14,.18,.86)
+ local gripLines={}
+ for i=1,3 do
+  local line=resizeGrip:CreateTexture(nil,'OVERLAY')
+  line:SetTexture('Interface\\Buttons\\WHITE8X8')
+  line:SetSize(5+i*4,2)
+  line:SetPoint('BOTTOMRIGHT',resizeGrip,'BOTTOMRIGHT',-3,3+(i-1)*5)
+  gripLines[#gripLines+1]=line
+  uiAccentTextures[#uiAccentTextures+1]=line
  end
+ resizeGrip:SetScript('OnEnter',function()
+  for _,line in ipairs(gripLines) do line:SetAlpha(1) end
+ end)
+ resizeGrip:SetScript('OnLeave',function()
+  for _,line in ipairs(gripLines) do line:SetAlpha(.78) end
+ end)
+ for _,line in ipairs(gripLines) do line:SetAlpha(.78) end
+ w._resizeGrip=resizeGrip
+ -- Drag or double-click the visible grip; FRAME anchors remain independent.
  resizeGrip:SetScript('OnDragStart',function(self)
   if not (InCombatLockdown and InCombatLockdown()) then self:GetParent():StartSizing('BOTTOMRIGHT') end
  end)
@@ -1329,19 +1812,27 @@ local function createWindow()
  local emblem=CreateFrame('Frame',nil,w)
  emblem:SetPoint('TOPLEFT',17,-15);emblem:SetSize(35,36)
  colorTexture(emblem,.14,.16,.20,1)
- fixedTexture(emblem,'TOPLEFT',0,0,35,2,.98,.54,.28,1)
+ local emblemRule=fixedTexture(emblem,'TOPLEFT',0,0,35,2,.98,.54,.28,1)
+ uiAccentTextures[#uiAccentTextures+1]=emblemRule
  local initials=emblem:CreateFontString(nil,'OVERLAY')
+ uiAccentTexts[#uiAccentTexts+1]=initials
  initials:SetPoint('CENTER',0,-1);trackUI(initials,19)
  initials:SetText('NL');initials:SetTextColor(1,.72,.43)
  label(w,'SHAAEN',63,-12,23,.96,.96,.97)
- label(w,'FCT',164,-12,23,1,.58,.27)
- label(w,'FLOATING COMBAT TEXT',64,-43,10,.61,.66,.73)
- -- Versions are displayed in the sidebar footer, not in the top title bar.
+ local fctTitle=label(w,'FCT',164,-12,23,1,.58,.27)
+ uiAccentTexts[#uiAccentTexts+1]=fctTitle
+ label(w,'FLOATING COMBAT TEXT',64,-40,10,.61,.66,.73)
+ -- Keep the addon version directly under its heading, and the client build in
+ -- the sidebar footer. The metadata is still read live from the addon TOC.
+ local addonTitleVersion=label(w,'v'..addonVersion(),64,-55,10,1,.60,.29)
+ uiAccentTexts[#uiAccentTexts+1]=addonTitleVersion
  -- Window actions live in the bottom-right footer, clear of the resize grip.
  local sidebarDivider=fixedTexture(w,'TOPLEFT',191,-69,1,645,.25,.27,.33,1)
  sidebarDivider:ClearAllPoints();sidebarDivider:SetPoint('TOPLEFT',w,'TOPLEFT',191,-69)
  sidebarDivider:SetPoint('BOTTOMLEFT',w,'BOTTOMLEFT',191,0)
- local tabs,tabButtons={},{}
+ -- Main navigation keeps Settings, Animation, Help and About separate.
+ -- Settings contains General, Style and Fonts sub-tabs that share this window.
+ local tabs,tabButtons,settingsButtons={}, {}, {}
  local fontPopups={}
  local function addTab(key)
   local p=CreateFrame('Frame',nil,w)
@@ -1350,154 +1841,286 @@ local function createWindow()
   return p
  end
  local general=addTab('general')
+ local stylePane=addTab('style')
  local typeface=addTab('fonts')
+ local framePane=addTab('frame')
  local animation=addTab('animation')
+ local profilesPane=addTab('profiles')
  local about=addTab('about')
  local help=addTab('help')
- local refreshGeneral,refreshFonts
- local function selectTab(key)
-  for _,popup in ipairs(fontPopups) do popup:Hide() end
-  for k,p in pairs(tabs) do if k==key then p:Show() else p:Hide() end end
+ local refreshGeneral,refreshFonts,refreshStyle,animationPreview
+ local settingsBar=CreateFrame('Frame',nil,w)
+ settingsBar:SetPoint('TOPLEFT',w,'TOPLEFT',213,-78)
+ settingsBar:SetPoint('TOPRIGHT',w,'TOPRIGHT',-35,-78)
+ settingsBar:SetHeight(42)
+ if settingsBar.SetFrameLevel and w.GetFrameLevel then
+  settingsBar:SetFrameLevel(w:GetFrameLevel()+8)
+ end
+ local mainPage='settings'
+ local function markTabs()
+  local skin=currentUISkin()
+  local chosen=(mainPage=='settings') and (db.settingsSection or 'general') or mainPage
+  for key,p in pairs(tabs) do if key==chosen then p:Show() else p:Hide() end end
+  if mainPage=='settings' then settingsBar:Show() else settingsBar:Hide() end
   for k,b in pairs(tabButtons) do
-   if b.accentLine then
-    if k==key then b.accentLine:SetAlpha(1) else b.accentLine:SetAlpha(0) end
-   end
-   b.caption:SetTextColor(k==key and 1 or .70,k==key and .65 or .74,k==key and .33 or .80)
+   local selected=(k==mainPage)
+   b.accentLine:SetAlpha(selected and 1 or 0)
+   local c=selected and skin.soft or {.70,.74,.80}
+   b.caption:SetTextColor(c[1],c[2],c[3])
   end
-  if key=='general' and refreshGeneral then refreshGeneral() end
-  if key=='fonts' and refreshFonts then refreshFonts() end
+  for k,b in pairs(settingsButtons) do
+   local selected=(mainPage=='settings' and db.settingsSection==k)
+   b.stripe:SetAlpha(selected and 1 or .35)
+   local c=selected and skin.soft or {.72,.77,.81}
+   b.caption:SetTextColor(c[1],c[2],c[3])
+  end
+  if chosen=='general' and refreshGeneral then refreshGeneral() end
+  if chosen=='fonts' and refreshFonts then refreshFonts() end
+  if chosen=='style' and refreshStyle then refreshStyle() end
+  if chosen=='animation' and animationPreview then animationPreview:Refresh(true) end
+  if chosen=='profiles' and _G.ShaaenFCTProfiles and _G.ShaaenFCTProfiles._profilesRefresh then
+   _G.ShaaenFCTProfiles._profilesRefresh() end
+  if _G.ShaaenFCTFrameManager then
+   _G.ShaaenFCTFrameManager:SetEditMode(chosen=='frame' and w:IsShown())
+  end
+ end
+ local function selectTab(key)
+  mainPage=key
+  markTabs()
+ end
+ local function selectSettingsSection(key)
+  if key~='general' and key~='style' and key~='fonts' and key~='frame' then return end
+  db.settingsSection=key
+  selectTab('settings')
  end
  local function nav(k,caption,y)
   local b=button(w,caption,15,y,162,43,function() selectTab(k) end)
   b.accentLine=fixedTexture(b,'TOPLEFT',0,0,4,43,1,.55,.22,1)
+  uiAccentTextures[#uiAccentTextures+1]=b.accentLine
   b.accentLine:SetAlpha(0)
   tabButtons[k]=b
  end
- nav('general','GENERAL',-95)
- nav('fonts','TYPOGRAPHY',-147)
- nav('animation','ANIMATION',-199)
+ nav('settings','SETTINGS',-95)
+ nav('animation','ANIMATION',-147)
+ nav('profiles','PROFILE',-199)
  nav('help','HELP',-251)
  nav('about','ABOUT',-303)
- -- Sidebar footer follows the lower edge when the user resizes the window.
+ for i,entry in ipairs({{'general','GENERAL'},{'style','STYLE'},{'fonts','FONTS'},{'frame','FRAME'}}) do
+  local key,name=entry[1],entry[2]
+  local b=button(settingsBar,name,2+(i-1)*167,-4,158,34,function() selectSettingsSection(key) end)
+  settingsButtons[key]=b
+  addResponsive(function(extra)
+   local width=(490+extra-24)/4
+   b:ClearAllPoints()
+   b:SetPoint('TOPLEFT',settingsBar,'TOPLEFT',2+(i-1)*(width+8),-4)
+   b:SetSize(width,34)
+  end)
+ end
+ -- Top controls live in a raised, non-draggable region ABOVE full-window tabs.
+ -- A single layout function keeps both slider tracks on the same row at any width.
+ local topBar=CreateFrame('Frame',nil,w)
+ topBar:SetPoint('TOPLEFT',w,'TOPLEFT',274,-7)
+ topBar:SetPoint('TOPRIGHT',w,'TOPRIGHT',-25,-7)
+ topBar:SetHeight(57)
+ if topBar.SetFrameLevel and w.GetFrameLevel then topBar:SetFrameLevel(w:GetFrameLevel()+35) end
+ if topBar.EnableMouse then topBar:EnableMouse(true) end
+ local sliderGroups={}
+ local function topSlider(key,title,minimum,maximum,apply)
+  local heading=label(topBar,title,0,-5,10,.80,.84,.90)
+  local current=label(topBar,'',0,-5,11,1,.70,.44)
+  uiAccentTexts[#uiAccentTexts+1]=current
+  local slider=CreateFrame('Slider',nil,topBar)
+  slider:SetOrientation('HORIZONTAL')
+  slider:SetSize(180,16)
+  slider:SetMinMaxValues(minimum,maximum);slider:SetValueStep(1)
+  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+  if slider.EnableMouse then slider:EnableMouse(true) end
+  if slider.SetHitRectInsets then slider:SetHitRectInsets(0,0,-5,-5) end
+  local track=slider:CreateTexture(nil,'BACKGROUND')
+  track:SetPoint('LEFT',slider,'LEFT');track:SetPoint('RIGHT',slider,'RIGHT')
+  track:SetHeight(5);tintTexture(track,{.30,.34,.40})
+  slider:SetThumbTexture('Interface\\Buttons\\UI-SliderBar-Button-Horizontal')
+  local thumb=slider:GetThumbTexture();if thumb then thumb:SetSize(20,23) end
+  slider:SetScript('OnValueChanged',function(_,value)
+   if type(value)~='number' then return end
+   local n=math.floor(math.max(minimum,math.min(maximum,value))+.5)
+   db[key]=n
+   current:SetText(n..'%')
+   apply(n)
+  end)
+  slider:SetValue(db[key] or 100)
+  sliderGroups[#sliderGroups+1]={heading=heading,value=current,slider=slider}
+  if key=='windowScale' then w._scaleSlider=slider else w._opacitySlider=slider end
+ end
+ topSlider('windowScale','SCALE',75,120,function(n) w:SetScale(n/100) end)
+ topSlider('windowOpacity','OPACITY',30,100,function(n) w:SetAlpha(n/100) end)
+ local function positionTopSliders()
+  local available=math.max(420,(w:GetWidth() or minWidth)-299)
+  local gap=22
+  local width=(available-gap)/2
+  for i,group in ipairs(sliderGroups) do
+   local x=(i-1)*(width+gap)
+   group.heading:ClearAllPoints()
+   group.heading:SetPoint('TOPLEFT',topBar,'TOPLEFT',x,-5)
+   group.value:ClearAllPoints()
+   group.value:SetPoint('TOPRIGHT',topBar,'TOPLEFT',x+width,-5)
+   group.slider:ClearAllPoints()
+   group.slider:SetPoint('TOPLEFT',topBar,'TOPLEFT',x,-34)
+   group.slider:SetWidth(width-6)
+  end
+ end
+ addResponsive(function() positionTopSliders() end)
+ w._topSliderBar=topBar -- Sidebar footer follows the lower edge when the user resizes the window.
  local wow_name_version,wow_number_version=wowClientVersions()
  local footerRule=fixedTexture(w,'BOTTOMLEFT',16,70,158,1,.23,.27,.33,.9)
- local addonFooter=label(w,'ADDON  v'..addonVersion(),20,-657,10,1,.60,.29)
- addonFooter:ClearAllPoints();addonFooter:SetPoint('BOTTOMLEFT',w,'BOTTOMLEFT',20,51)
  local wowNameFooter=label(w,wow_name_version,20,-680,10,1,.60,.29)
  wowNameFooter:ClearAllPoints();wowNameFooter:SetPoint('BOTTOMLEFT',w,'BOTTOMLEFT',20,34)
  local wowNumberFooter=label(w,'v'..wow_number_version,20,-698,10,1,.60,.29)
  wowNumberFooter:ClearAllPoints();wowNumberFooter:SetPoint('BOTTOMLEFT',w,'BOTTOMLEFT',20,17)
+ uiAccentTexts[#uiAccentTexts+1]=wowNameFooter
+ uiAccentTexts[#uiAccentTexts+1]=wowNumberFooter
  -- Dynamically refresh versions if the same options frame remains open across UI changes.
  w:SetScript('OnShow',function()
   local newName,newVersion=wowClientVersions()
-  addonFooter:SetText('ADDON  v'..addonVersion())
+  addonTitleVersion:SetText('v'..addonVersion())
+  if _G.ShaaenFCTFrameManager and db.settingsSection=='frame' and mainPage=='settings' then
+   _G.ShaaenFCTFrameManager:SetEditMode(true)
+  end
   wowNameFooter:SetText(newName)
   wowNumberFooter:SetText('v'..newVersion)
  end)
- -- GENERAL
- header(general,'Damage source','Personal damage matching and nameplate rendering')
- section(general,'ADDON STATUS',-172)
- local enabled=button(general,'',220,-195,499,33,function()
+ w:SetScript('OnHide',function()
+  if _G.ShaaenFCTFrameManager then _G.ShaaenFCTFrameManager:SetEditMode(false) end
+ end)
+ -- GENERAL: independent clickable on/off switches, with exclusive damage sources.
+ header(general,'General','Addon status, combat source, log and Overkill',true)
+ section(general,'ADDON STATUS',-195)
+ local enabled=toggleRow(general,'Enable addon',-216,function()
   db.enabled=not db.enabled
   clearNumbers();clearQueues()
-  if not db.enabled then enableNative()
-  elseif db.damageSource=='player' then enableNative()
-  else disableNative();if db.damageSource=='smart' then enableFilteredLog() end end
+  if db.damageSource=='player' then enableNative()
+  else disableNative();if db.enabled and db.damageSource=='coverage' then enableFilteredLog() end end
   refreshGeneral()
  end)
- section(general,'COMBAT TEXT MODE',-252)
+ section(general,'COMBAT TEXT MODE',-259)
  local choices={}
- local sourceNames={smart='SMART  /  PERSONAL DAMAGE',player='BLIZZARD  /  NATIVE DAMAGE',all='ALL DAMAGE  /  UNFILTERED'}
- local sourceDescriptions={
-  smart='My Actions combat-log filter + curved motion',
-  player='Accurate source filtering, native text only',
-  all='Also displays damage from other players'
- }
+ local sourceNames={coverage='Coverage  /  Melee, spells, DoT, heals, XP',player='Blizzard FCT',all='All damage  /  Unfiltered'}
  local function sourceChoice(key,y)
-  local b=button(general,'',220,y,499,48,function() setSource(key);refreshGeneral() end)
-  b.name=label(b,sourceNames[key],15,-8,12,.92,.94,.96)
-  b.description=label(b,sourceDescriptions[key],15,-29,10,.60,.64,.70)
-  choices[key]=b
+  local row=toggleRow(general,sourceNames[key],y,function()
+   -- Sources are mutually exclusive. Turning a selected non-Coverage source
+   -- off returns to Coverage; never leave the engine with no valid source.
+   if db.damageSource==key then
+    -- Clicking already-enabled Coverage must not accidentally enable native FCT.
+    if key~='coverage' then setSource('coverage') end
+   else setSource(key) end
+   refreshGeneral()
+  end)
+  choices[key]=row
  end
- sourceChoice('smart',-276)
- sourceChoice('player',-333)
- sourceChoice('all',-390)
- label(general,'SMART: My Actions (Pet + Miss/Parry/Block). Own target / pet target only.',220,-459,11,.75,.79,.83)
- button(general,'OPEN COMBAT LOG',220,-488,229,34,function()
-  if InCombatLockdown and InCombatLockdown() then say('Open the Combat Log outside combat.');return end
-  local log=_G.COMBATLOG
-  if log and type(FCF_SelectDockFrame)=='function' then
-   local ok=pcall(FCF_SelectDockFrame,log)
-   if ok then enableFilteredLog();say('Select the My Actions filter, then return to chat.');return end
-  end
-  say('Open Combat Log and select My Actions.')
- end,true)
- -- Let Smart match filtered log messages on the OWN pet's current target;
- -- never infer pet hits just because a unit took damage.
- local petAssistButton=button(general,'',466,-488,253,34,function()
-  db.petAssist=not db.petAssist
+ sourceChoice('coverage',-281)
+ sourceChoice('player',-317)
+ sourceChoice('all',-353)
+ section(general,'COMBAT LOG',-399)
+ local logToggle=toggleRow(general,'Add Combat Log Filter \"ShaaenFCT\"',-420,function()
+  db.combatLogEnabled=not db.combatLogEnabled
   clearQueues()
+  if db.combatLogEnabled then enableFilteredLog() end
   refreshGeneral()
  end)
- petAssistButton:SetPoint('TOPRIGHT',general,'TOPRIGHT',-36,-488)
- local killToggle=button(general,'',220,-532,499,34,function()
+ -- Explicit creation avoids unexpectedly changing the player's Blizzard Combat Log.
+ local createFilterButton=button(general,'CREATE / UPDATE ShaaenFCT COMBAT LOG FILTER',220,-457,499,31,function()
+  local provider=_G.ShaaenFCTCombatFilter
+  if not provider then say('Combat filter module is not loaded.');return end
+  local ok,created,index,action=pcall(provider.Create,provider)
+  if not ok then say('Combat filter error: '..tostring(created))
+  elseif created then say('ShaaenFCT combat-log filter '..(action or 'saved')..' in Blizzard Combat Log settings (#'..tostring(index)..').')
+  else say('Combat filter unavailable: '..tostring(index)) end
+ end,true)
+ section(general,'PET DAMAGE',-506)
+ local petAssistButton=toggleRow(general,'Add Pet Damage',-527,function()
+  db.petAssist=not db.petAssist;clearQueues();refreshGeneral()
+ end)
+ section(general,'OVERKILL',-568)
+ local killToggle=toggleRow(general,'Add Overkill',-589,function()
   db.showKillingBlow=not db.showKillingBlow
   if not db.showKillingBlow then clearOverkills() end
   refreshGeneral()
  end)
- valueSlider(general,'overkillDuration','Final hit duration',-582,' s')
- -- Keep the three shake presets in General, immediately below Final hits.
- -- The chosen preset is stored in shaaenFCTDB and takes effect without /reload.
- label(general,'Overkill shake intensity  (1 second)',220,-616,12,.89,.92,.95)
- local shakeButtons={}
- local shakePresets={{'light','LÉGER'},{'medium','MOYEN'},{'strong','FORT'}}
- for index,option in ipairs(shakePresets) do
-  local key,name=option[1],option[2]
-  local b=button(general,name,220+(index-1)*169,-643,161,35,function()
-   db.overkillShakeIntensity=key
-   refreshGeneral()
-  end)
-  shakeButtons[key]=b
-  addResponsive(function(extra)
-   local width=(499+extra-16)/3
-   b:ClearAllPoints()
-   b:SetPoint('TOPLEFT',general,'TOPLEFT',220+(index-1)*(width+8),-643)
-   b:SetSize(width,35)
-  end)
+ section(general,'OVERKILL ANIMATION PRESET',-625)
+ local overkillPresetButton=button(general,'',220,-646,499,33,function() end)
+ overkillPresetButton.caption:ClearAllPoints()
+ overkillPresetButton.caption:SetPoint('LEFT',overkillPresetButton,'LEFT',13,0)
+ overkillPresetButton.caption:SetJustifyH('LEFT')
+ -- StyleDropdown supplies the one graphic arrow; no extra text glyph.
+ local overkillPresetPopup=CreateFrame('Frame',nil,general)
+ overkillPresetPopup:SetSize(499,173)
+ overkillPresetPopup:SetPoint('BOTTOMLEFT',overkillPresetButton,'TOPLEFT',0,4)
+ overkillPresetPopup:SetPoint('BOTTOMRIGHT',overkillPresetButton,'TOPRIGHT',0,4)
+ if overkillPresetPopup.SetFrameLevel and overkillPresetButton.GetFrameLevel then
+  overkillPresetPopup:SetFrameLevel(overkillPresetButton:GetFrameLevel()+35)
  end
-
- refreshGeneral=function()
-  enabled.caption:SetText(db.enabled and '●   ADDON ENABLED' or '○   ADDON DISABLED')
-  petAssistButton.caption:SetText(db.petAssist and '●  OWN PET TARGET  /  ON' or '○  OWN PET TARGET  /  OFF')
-  killToggle.caption:SetText(db.showKillingBlow and '●  FINAL HITS  /  EXTENDED NUMBERS' or '○  FINAL HITS  /  DISABLED')
-  for _,option in ipairs(shakePresets) do
-   local key,name=option[1],option[2]
-   local b=shakeButtons[key]
-   local selected=db.overkillShakeIntensity==key
-   b.caption:SetText((selected and '●  ' or '○  ')..name)
-   if selected then
-    b.caption:SetTextColor(1,.73,.40)
-    b.stripe:SetVertexColor(1,.58,.25,1)
-   else
-    b.caption:SetTextColor(.80,.83,.87)
-    b.stripe:SetVertexColor(.29,.32,.38,1)
+ colorTexture(overkillPresetPopup,.085,.100,.125,.99)
+ if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.StyleDropdown then
+  _G.ShaaenFCTFrameManager:StyleDropdown(overkillPresetButton,overkillPresetPopup)
+ end
+ local overkillPresetRows={}
+ local function refreshOverkillPresetRows()
+  local skin=currentUISkin()
+  for _,entry in ipairs(overkillPresetRows) do
+   local chosen=db.overkillAnimationPreset==entry.key
+   local color=chosen and skin.soft or {.90,.92,.95}
+   entry.button.caption:SetTextColor(color[1],color[2],color[3])
+   if entry.button._skinStripe then
+    tintTexture(entry.button._skinStripe,chosen and skin.accent or {.29,.34,.39})
    end
   end
-  for key,b in pairs(choices) do
-   b.name:SetText((db.damageSource==key and '●  ' or '○  ')..sourceNames[key])
-   if db.damageSource==key then b.name:SetTextColor(1,.71,.38)
-   else b.name:SetTextColor(.88,.90,.94) end
-  end
+ end
+ for index,entry in ipairs({{'arc','ARC'},{'popup','POPUP'},{'float','FLOAT'},{'bounce','BOUNCE'},{'pow','POW'}}) do
+  local key,title=entry[1],entry[2]
+  local option=button(overkillPresetPopup,title,4,-4-(index-1)*33,491,31,function()
+   db.overkillAnimationPreset=key
+   overkillPresetPopup:Hide()
+   overkillPresetButton.caption:SetText('  '..title)
+   refreshOverkillPresetRows()
+  end)
+  option:SetPoint('TOPRIGHT',overkillPresetPopup,'TOPRIGHT',-4,-4-(index-1)*33)
+  option.caption:ClearAllPoints()
+  option.caption:SetPoint('LEFT',option,'LEFT',13,0)
+  overkillPresetRows[#overkillPresetRows+1]={key=key,button=option}
+ end
+ overkillPresetButton:SetScript('OnClick',function()
+  if overkillPresetPopup:IsShown() then overkillPresetPopup:Hide()
+  else refreshOverkillPresetRows();overkillPresetPopup:Show() end
+ end)
+ overkillPresetPopup:Hide()
+ general:SetScript('OnHide',function() overkillPresetPopup:Hide() end)
+ refreshGeneral=function()
+  enabled:RefreshSwitch(db.enabled)
+  for key,row in pairs(choices) do row:RefreshSwitch(db.damageSource==key) end
+  logToggle:RefreshSwitch(db.combatLogEnabled~=false)
+  petAssistButton:RefreshSwitch(db.petAssist)
+  killToggle:RefreshSwitch(db.showKillingBlow)
+  overkillPresetButton.caption:SetText('  '..string.upper(db.overkillAnimationPreset or 'arc'))
+  refreshOverkillPresetRows()
+ end
+ -- FRAME / five independent fixed positions; module handles layout and persistence.
+ if _G.ShaaenFCTFrameManager then
+  local ok,err=pcall(_G.ShaaenFCTFrameManager.BuildOptions,_G.ShaaenFCTFrameManager,framePane)
+  if not ok then say('Frame settings unavailable: '..tostring(err)) end
  end
  -- TYPOGRAPHY / isolate font UI compatibility so other panels can always build.
  local typographyOK, typographyError = pcall(function()
- header(typeface,'Typography','Select normal, critical and interface fonts')
- section(typeface,'COMBAT FONTS  /  LOCAL + LIBSHAREDMEDIA',-172)
+ header(typeface,'Fonts','Select normal, critical and interface fonts',true)
+ section(typeface,'COMBAT FONTS  /  LOCAL + LIBSHAREDMEDIA',-201)
  local fontSelectors={}
  local refreshSamples
  local function dropdown(key,name,y)
   label(typeface,name,220,y,12,.89,.91,.94)
   local selected=button(typeface,'',220,y-23,499,34,function() end)
+  selected.caption:ClearAllPoints()
+  selected.caption:SetPoint('LEFT',selected,'LEFT',15,0)
+  selected.caption:SetJustifyH('LEFT')
+  -- The shared dropdown skin draws the arrow (not a font glyph).
   local popup=CreateFrame('Frame',nil,w)
   popup:SetFrameStrata('TOOLTIP')
   -- Older/custom clients may omit GetFrameLevel on certain widgets.
@@ -1514,6 +2137,9 @@ local function createWindow()
    popup:SetPoint('TOPRIGHT',selected,'BOTTOMRIGHT',0,-2)
   end
   colorTexture(popup,.105,.125,.16,.99)
+  if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.StyleDropdown then
+   _G.ShaaenFCTFrameManager:StyleDropdown(selected,popup)
+  end
   local search=CreateFrame('EditBox',nil,popup)
   search:SetPoint('TOPLEFT',10,-8);search:SetSize(467,25)
   search:SetPoint('TOPRIGHT',popup,'TOPRIGHT',-22,-8)
@@ -1549,7 +2175,7 @@ local function createWindow()
       end
       row:Show();row.fontEntry=nil
       row.caption:SetText('  '..entry.group)
-      row.caption:SetTextColor(1,.66,.37)
+      do local soft=currentUISkin().soft;row.caption:SetTextColor(soft[1],soft[2],soft[3]) end
       row:SetScript('OnClick',function() end)
       lastGroup=entry.group
      end
@@ -1562,7 +2188,7 @@ local function createWindow()
      end
      row:Show();row.fontEntry=entry
      row.caption:SetText(entry.name..(entry.available and '' or '   [NOT INSTALLED]'))
-     if db[key]==entry.name then row.caption:SetTextColor(1,.78,.47)
+     if db[key]==entry.name then local soft=currentUISkin().soft;row.caption:SetTextColor(soft[1],soft[2],soft[3])
      elseif entry.available then row.caption:SetTextColor(.90,.92,.95)
      else row.caption:SetTextColor(.51,.55,.61) end
      row:SetScript('OnClick',function(self)
@@ -1575,7 +2201,10 @@ local function createWindow()
       db[key]=option.name
       if key=='uiFont' then refreshUIFont() end
       if refreshSamples then refreshSamples() end
-      selected.caption:SetText(option.name..'    ▾')
+      if (key=='font' or key=='critFont') and _G.ShaaenFCTFrameManager then
+       _G.ShaaenFCTFrameManager:Refresh()
+      end
+      selected.caption:SetText(option.name)
       popup:Hide();search:ClearFocus()
      end)
     end
@@ -1596,40 +2225,52 @@ local function createWindow()
   end)
   fontPopups[#fontPopups+1]=popup
   popup:Hide()
-  fontSelectors[key]=function() selected.caption:SetText((db[key] or defaultFont)..'    ▾') end
+  fontSelectors[key]=function() selected.caption:SetText(db[key] or defaultFont) end
  end
- dropdown('font','NORMAL DAMAGE   /   WHITE',-204)
- dropdown('critFont','CRITICAL DAMAGE   /   YELLOW',-279)
- section(typeface,'SIZE & OUTLINE',-357)
- valueSlider(typeface,'size','Font size',-381,' px')
- valueSlider(typeface,'critScale','Critical scale',-420,'×')
- local outline=button(typeface,'',220,-468,499,33,function()
+ dropdown('font','NORMAL DAMAGE   /   WHITE',-225)
+ dropdown('critFont','CRITICAL DAMAGE   /   YELLOW',-288)
+ section(typeface,'SIZE & OUTLINE',-361)
+ valueSlider(typeface,'size','Font size',-386,' px')
+ valueSlider(typeface,'critScale','Critical scale',-425,'×')
+ local outline
+ outline=toggleRow(typeface,'Font outline',-467,function()
   db.outline=not db.outline
-  outline.caption:SetText(db.outline and '●  OUTLINE ON' or '○  OUTLINE OFF')
+  refreshUIFont()
+  if _G.ShaaenFCTFrameManager then _G.ShaaenFCTFrameManager:Refresh() end
   if refreshSamples then refreshSamples() end
+  outline:RefreshSwitch(db.outline)
  end)
- section(typeface,'SETTINGS TYPOGRAPHY',-514)
- dropdown('uiFont','SETTINGS FONT   /   COMPACT UI',-532)
+ section(typeface,'SETTINGS TYPOGRAPHY',-511)
+ dropdown('uiFont','SETTINGS FONT   /   COMPACT UI',-533)
  -- Only a font registry/provider supplies third-party font data. This preview
  -- uses local sample numbers, never protected combat amounts.
- local normalPreview=typeface:CreateFontString(nil,'OVERLAY')
- normalPreview:SetPoint('TOPLEFT',220,-624)
+ -- A FontString must receive a font before SetText() on WoW Forever.
+ -- Give both previews Blizzard's built-in fallback first, then apply the
+ -- selected font (setFont also handles unavailable SharedMedia paths).
+ local normalPreview=typeface:CreateFontString(nil,'OVERLAY','GameFontNormal')
+ normalPreview:SetPoint('TOPLEFT',220,-606)
+ setFont(normalPreview,22,db.font)
  normalPreview:SetTextColor(1,1,1)
  normalPreview:SetText('12345')
- local critPreview=typeface:CreateFontString(nil,'OVERLAY')
- critPreview:SetPoint('TOPLEFT',481,-624)
+ local critPreview=typeface:CreateFontString(nil,'OVERLAY','GameFontNormal')
+ critPreview:SetPoint('TOPLEFT',481,-606)
+ setFont(critPreview,26,db.critFont)
  critPreview:SetTextColor(1,.85,.15)
  critPreview:SetText('67890')
  refreshSamples=function()
   setFont(normalPreview,22,db.font)
   setFont(critPreview,26,db.critFont)
  end
- label(typeface,'WHITE  /  NORMAL',220,-657,10,.67,.72,.78)
- label(typeface,'YELLOW  /  CRITICAL',481,-657,10,.67,.72,.78)
- label(typeface,'Custom fonts: Fonts/CustomFonts.lua  ·  Also supports LibSharedMedia packs.',220,-685,10,.61,.65,.71)
+ local normalFontLegend=label(typeface,'WHITE  /  NORMAL',220,-637,10,.67,.72,.78)
+ local critFontLegend=label(typeface,'YELLOW  /  CRITICAL',481,-637,10,.67,.72,.78)
+ addResponsive(function(extra)
+  critPreview:ClearAllPoints();critPreview:SetPoint('TOPLEFT',typeface,'TOPLEFT',481+extra/2,-606)
+  critFontLegend:ClearAllPoints();critFontLegend:SetPoint('TOPLEFT',typeface,'TOPLEFT',481+extra/2,-637)
+ end)
+ label(typeface,'Custom fonts: Fonts/CustomFonts.lua  /  LibSharedMedia packs supported.',220,-665,10,.61,.65,.71)
  refreshFonts=function()
   for _,redraw in pairs(fontSelectors) do redraw() end
-  outline.caption:SetText(db.outline and '●  OUTLINE ON' or '○  OUTLINE OFF')
+  outline:RefreshSwitch(db.outline)
   refreshSamples()
  end
  end) -- Typography construction guard.
@@ -1638,21 +2279,82 @@ local function createWindow()
   refreshFonts=nil
   say('Typography panel compatibility error: '..tostring(typographyError))
   pcall(function()
-   header(typeface,'Typography','Font picker unavailable on this client; other sections are safe')
+   header(typeface,'Fonts','Font picker unavailable on this client; other sections are safe',true)
    label(typeface,'Try /reload or report the error shown in chat.',220,-183,12,1,.70,.42)
   end)
  end
+ -- SETTINGS > STYLE: color presets tint only interface surfaces and controls.
+ -- Never recolor floating combat text, native unit frames or game nameplates.
+ header(stylePane,'Style','Choose a color theme for the addon interface',true)
+ section(stylePane,'INTERFACE COLOR PRESETS',-207)
+ local styleEntries={
+  {'ember','EMBER ORANGE','Classic charcoal with warm orange accents'},
+  {'glacier','GLACIER BLUE','Cool blue highlights and deep navy panels'},
+  {'emerald','EMERALD','Dark forest panels with jade highlights'},
+  {'amethyst','AMETHYST','Violet highlights and plum-colored panels'},
+  {'graphite','GRAPHITE','Neutral monochrome white and grey'},
+ }
+ local styleCards={}
+ local function applyUISkin()
+  local skin=currentUISkin()
+  tintTexture(windowBG,skin.window,.99)
+  tintTexture(sidebar,skin.sidebar,.95)
+  for _,tx in ipairs(uiAccentTextures) do tintTexture(tx,skin.accent) end
+  for _,fs in ipairs(uiAccentTexts) do fs:SetTextColor(skin.soft[1],skin.soft[2],skin.soft[3]) end
+  for _,b in ipairs(uiButtons) do
+   tintTexture(b._skinBackground,b._skinAccent and skin.sidebar or skin.button)
+   tintTexture(b._skinStripe,b._skinAccent and skin.accent or {.29,.34,.39})
+   tintTexture(b._skinHover,skin.hover)
+  end
+  -- The FRAME sub-tabs use the same live palette as Settings > Style.
+  if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.SetUISkin then
+   _G.ShaaenFCTFrameManager:SetUISkin(skin)
+  end
+  markTabs()
+  if animationPreview and animationPreview.ApplyTheme then animationPreview:ApplyTheme() end
+ end
+ for i,entry in ipairs(styleEntries) do
+  local key,name,description=entry[1],entry[2],entry[3]
+  local y=-239-(i-1)*83
+  local card=button(stylePane,'',220,y,499,72,function()
+   db.uiColorStyle=key
+   applyUISkin()
+   if refreshStyle then refreshStyle() end
+  end)
+  card.caption:ClearAllPoints();card.caption:SetPoint('TOPLEFT',card,'TOPLEFT',18,-14)
+  card.caption:SetJustifyH('LEFT')
+  label(card,description,18,-42,11,.68,.73,.80)
+  local swatch=fixedTexture(card,'TOPRIGHT',-18,-18,30,30,1,.59,.30,1)
+  styleCards[key]={button=card,swatch=swatch,name=name}
+ end
+ refreshStyle=function()
+  local skin=currentUISkin()
+  for key,entry in pairs(styleCards) do
+   local selected=(db.uiColorStyle==key)
+   local color=UI_COLOR_STYLES[key].accent
+   tintTexture(entry.swatch,color)
+   entry.button.caption:SetText(entry.name)
+   local c=selected and skin.soft or {.87,.90,.94}
+   entry.button.caption:SetTextColor(c[1],c[2],c[3])
+   tintTexture(entry.button.stripe,selected and skin.accent or {.29,.34,.39})
+  end
+ end
+ label(stylePane,'Color presets affect the addon UI only, not combat numbers.',220,-672,11,.63,.69,.75)
  -- ANIMATION / split controls: motion at left, normal and critical offsets at right.
  header(animation,'Animation styles','Select a style and fine-tune its movement and hit positions')
  local subTabs,subButtons={},{}
- local subNames={arc='ARC',popup='POPUP',float='FLOAT',bounce='BOUNCE'}
+ local subNames={arc='ARC',popup='POPUP',float='FLOAT',bounce='BOUNCE',pow='POW'}
  local subDescriptions={
   arc='Curved rising trajectory with directional travel',
   popup='Scale up, hold, then drift to either side and fade',
   float='Smooth vertical rise with gentle horizontal sway',
-  bounce='Springy rise with damping and directional drift'
+  bounce='Springy rise with damping and directional drift',
+  pow='Blizzard-style critical pop, directional scroll, and soft fade'
  }
  local animationSliders={}
+ if _G.ShaaenFCTAnimationPreview then
+  animationPreview=_G.ShaaenFCTAnimationPreview:Create(animation,function() return db end,setFont,motionAt,fadeAt,currentUISkin)
+ end
  local function anchorTopLeft(widget,parent,x,y)
   widget:ClearAllPoints()
   widget:SetPoint('TOPLEFT',parent,'TOPLEFT',x,y)
@@ -1713,6 +2415,7 @@ local function createWindow()
    local v=math.floor(num/r[3]+.5)*r[3]
    v=math.max(r[1],math.min(r[2],v))
    db[key]=math.floor(v*1000+.5)/1000
+   if animationPreview then animationPreview:Refresh(false) end
    local formatted=string.format('%.'..r[4]..'f',db[key])
    if input then
     if not input:HasFocus() then input:SetText(formatted) end
@@ -1744,20 +2447,26 @@ local function createWindow()
   animationSliders[key]={slider=slider,edit=input}
  end
  local profiles={
-  arc={'duration','startY','rise','arc','curve','fade','direction'},
-  popup={'popupDuration','popupStartY','popupRise','popupPeak','popupIn','popupHold','popupFade','popupTravel','popupDirection'},
-  float={'floatDuration','floatStartY','floatRise','floatDrift','floatSway','floatFade','floatDirection'},
-  bounce={'bounceDuration','bounceStartY','bounceHeight','bouncePeak','bounceDecay','bounceFade','bounceTravel','bounceDirection'}
+  arc={'duration','startY','rise','arc','curve','fade','direction','verticalDirection'},
+  popup={'popupDuration','popupStartY','popupRise','popupPeak','popupIn','popupHold','popupFade','popupTravel','popupDirection','popupVerticalDirection'},
+  float={'floatDuration','floatStartY','floatRise','floatDrift','floatSway','floatFade','floatDirection','floatVerticalDirection'},
+  bounce={'bounceDuration','bounceStartY','bounceHeight','bouncePeak','bounceDecay','bounceFade','bounceTravel','bounceDirection','bounceVerticalDirection'},
+  pow={'powEnabled','powDuration','powStartY','powRise','powTravel','powFade','powPhaseDuration','powRatio','powInitScale','powMidScale','powEndScale','powDirection','powVerticalDirection'}
  }
  for style,keys in pairs(profiles) do
   for _,suffix in ipairs({'NormalX','NormalY','CritX','CritY'}) do
    keys[#keys+1]=style..suffix
   end
  end
+ local directionMenus={}
  local function selectAnimationStyle(key)
   db.animationStyle=key
+  if animationPreview then animationPreview:Refresh(true) end
   for name,p in pairs(subTabs) do
    if name==key then p:Show() else p:Hide() end
+  end
+  for _,entries in pairs(directionMenus or {}) do
+   for _,item in pairs(entries) do item.popup:Hide() end
   end
   for name,b in pairs(subButtons) do
    local chosen=name==key
@@ -1765,94 +2474,151 @@ local function createWindow()
    b.stripe:SetAlpha(chosen and 1 or 0)
   end
  end
- for idx,key in ipairs({'arc','popup','float','bounce'}) do
-  local x=216+(idx-1)*127
-  subButtons[key]=button(animation,subNames[key],x,-166,119,34,function() selectAnimationStyle(key) end)
+ for idx,key in ipairs({'arc','popup','float','bounce','pow'}) do
+  local tabWidth=(500-4*8)/5
+  local x=216+(idx-1)*(tabWidth+8)
+  subButtons[key]=button(animation,subNames[key],x,-306,tabWidth,34,function() selectAnimationStyle(key) end)
   local animButton=subButtons[key]
   addResponsive(function(extra)
-   local width=(500+extra-24)/4
+   local width=(500+extra-4*8)/5
    animButton:SetSize(width,34)
-   anchorTopLeft(animButton,animation,216+(idx-1)*(width+8),-166)
+   anchorTopLeft(animButton,animation,216+(idx-1)*(width+8),-306)
   end)
   local p=CreateFrame('Frame',nil,animation)
   p:SetAllPoints(animation);p:Hide();subTabs[key]=p
-  label(p,subDescriptions[key],220,-209,11,.67,.71,.77)
-  local separator=fixedTexture(p,'TOPLEFT',460,-235,1,312,.25,.28,.33,.8)
-  addResponsive(function(extra) anchorTopLeft(separator,p,460+extra/2,-235) end)
-  label(p,'MOTION / TIMING',222,-237,11,1,.63,.35)
-  rightLabel(p,'NORMAL DAMAGE / POSITION',475,-237,10,1,.63,.35)
-  compactSlider(p,key..'NormalX','Offset X',475,-269,' px',true)
-  compactSlider(p,key..'NormalY','Offset Y',475,-312,' px',true)
-  rightLabel(p,'CRITICAL DAMAGE / POSITION',475,-378,10,1,.63,.35)
-  compactSlider(p,key..'CritX','Offset X',475,-410,' px',true)
-  compactSlider(p,key..'CritY','Offset Y',475,-453,' px',true)
-  rightLabel(p,'X: left (-) / right (+)',475,-503,10,.63,.67,.72)
-  rightLabel(p,'Y: down (-) / up (+)',475,-520,10,.63,.67,.72)
+  if key~='pow' then label(p,subDescriptions[key],220,-352,11,.67,.71,.77) end
+  local separator=fixedTexture(p,'TOPLEFT',460,-378,1,322,.25,.28,.33,.8)
+  addResponsive(function(extra) anchorTopLeft(separator,p,460+extra/2,-378) end)
+  label(p,'MOTION / TIMING',222,-382,11,1,.63,.35)
+  rightLabel(p,'NORMAL DAMAGE / POSITION',475,-382,10,1,.63,.35)
+  compactSlider(p,key..'NormalX','Offset X',475,-403,' px',true)
+  compactSlider(p,key..'NormalY','Offset Y',475,-440,' px',true)
+  rightLabel(p,'CRITICAL DAMAGE / POSITION',475,-475,10,1,.63,.35)
+  compactSlider(p,key..'CritX','Offset X',475,-499,' px',true)
+  compactSlider(p,key..'CritY','Offset Y',475,-536,' px',true)
+  rightLabel(p,'Signed offsets: X = horizontal / Y = vertical',475,-570,9,.63,.67,.72)
  end
  local arcPane=subTabs.arc
- compactSlider(arcPane,'duration','Duration',222,-267,' s')
- compactSlider(arcPane,'startY','Starting height',222,-310,' px')
- compactSlider(arcPane,'rise','Vertical rise',222,-353,' px')
- compactSlider(arcPane,'arc','Horizontal travel',222,-396,' px')
- compactSlider(arcPane,'curve','Arc curve',222,-439,' px')
- compactSlider(arcPane,'fade','Fade starts at',222,-482,' %')
- -- Direction controls are separate for every profile and do not affect X/Y offsets.
- local directionFields={arc='direction',popup='popupDirection',float='floatDirection',bounce='bounceDirection'}
- local directionButtons={}
- local directionLabels={left='LEFT',right='RIGHT',alternate='ALTERNATE',random='RANDOM'}
+ compactSlider(arcPane,'duration','Duration',222,-403,' s')
+ compactSlider(arcPane,'startY','Starting height',222,-440,' px')
+ compactSlider(arcPane,'rise','Vertical rise',222,-477,' px')
+ compactSlider(arcPane,'arc','Horizontal travel',222,-514,' px')
+ compactSlider(arcPane,'curve','Arc curve',222,-551,' px')
+ compactSlider(arcPane,'fade','Fade starts at',222,-588,' %')
+ -- Horizontal and vertical direction selectors for each animation profile.
+ -- Dropdown menus open upwards, so the 760px minimum window does not clip them.
+ local directionFields={arc='direction',popup='popupDirection',float='floatDirection',bounce='bounceDirection',pow='powDirection'}
+ local verticalFields={arc='verticalDirection',popup='popupVerticalDirection',float='floatVerticalDirection',bounce='bounceVerticalDirection',pow='powVerticalDirection'}
  local function redrawDirection(style)
-  local field=directionFields[style]
-  for key,b in pairs(directionButtons[style] or {}) do
-   local selected=db[field]==key
-   b.caption:SetText((selected and '● ' or '○ ')..directionLabels[key])
-   b.caption:SetTextColor(selected and 1 or .72,selected and .68 or .75,selected and .38 or .80)
+  for _,entry in pairs(directionMenus[style] or {}) do
+   local value=db[entry.field] or entry.default
+   entry.trigger.caption:SetText(entry.title..': '..string.upper(value))
   end
  end
- for _,style in ipairs({'arc','popup','float','bounce'}) do
+ for _,style in ipairs({'arc','popup','float','bounce','pow'}) do
   local parent=subTabs[style]
-  directionButtons[style]={}
-  rightLabel(parent,'HORIZONTAL DIRECTION',475,-544,10,1,.63,.35)
-  for i,key in ipairs({'left','right','alternate','random'}) do
-   local col=(i-1)%2
-   local row=math.floor((i-1)/2)
-   directionButtons[style][key]=button(parent,'',475+col*125,-562-row*33,118,28,function()
-    db[directionFields[style]]=key
-    redrawDirection(style)
+  directionMenus[style]={}
+  local function makeSelector(axis,title,field,y,options,default)
+   local trigger=button(parent,'',475,y,238,31,function() end)
+   trigger.caption:ClearAllPoints()
+   trigger.caption:SetPoint('LEFT',trigger,'LEFT',10,0)
+   trigger.caption:SetJustifyH('LEFT')
+   -- No per-selector text glyph: StyleDropdown supplies the unique arrow.
+   local popup=CreateFrame('Frame',nil,w)
+   popup:SetFrameStrata('TOOLTIP')
+   popup:SetSize(238,112)
+   popup:SetPoint('BOTTOMLEFT',trigger,'TOPLEFT',0,3)
+   popup:SetPoint('BOTTOMRIGHT',trigger,'TOPRIGHT',0,3)
+   colorTexture(popup,.105,.125,.16,.99)
+   if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.StyleDropdown then
+    _G.ShaaenFCTFrameManager:StyleDropdown(trigger,popup)
+   end
+   local optionButtons={}
+   for i,key in ipairs(options) do
+    local row=button(popup,string.upper(key),8,-8-(i-1)*25,220,24,function()
+     db[field]=key;popup:Hide();redrawDirection(style)
+     if animationPreview then animationPreview:Refresh(true) end
+    end)
+    row:SetPoint('TOPRIGHT',popup,'TOPRIGHT',-8,-8-(i-1)*25)
+    optionButtons[#optionButtons+1]={button=row,key=key}
+   end
+   local function refreshMenuColors()
+    local skin=currentUISkin()
+    for _,entry in ipairs(optionButtons) do
+     local chosen=db[field]==entry.key
+     local color=chosen and skin.soft or {.90,.92,.95}
+     entry.button.caption:SetTextColor(color[1],color[2],color[3])
+     if entry.button._skinStripe then
+      tintTexture(entry.button._skinStripe,chosen and skin.accent or {.29,.34,.39})
+     end
+    end
+   end
+   popup:Hide()
+   trigger:SetScript('OnClick',function()
+    local visible=popup:IsShown()
+    for _,entries in pairs(directionMenus) do
+     for _,item in pairs(entries) do item.popup:Hide() end
+    end
+    if not visible then refreshMenuColors();popup:Show() end
    end)
-   local directionButton=directionButtons[style][key]
    addResponsive(function(extra)
-    local buttonWidth=118+extra/4
-    directionButton:SetWidth(buttonWidth)
-    anchorTopLeft(directionButton,parent,475+extra/2+col*(buttonWidth+7),-562-row*33)
+    local shift=extra/2
+    anchorTopLeft(trigger,parent,475+shift,y)
+    trigger:SetWidth(238+extra/2)
    end)
+   directionMenus[style][axis]={field=field,trigger=trigger,popup=popup,title=title,default=default}
   end
+  makeSelector('horizontal','HORIZONTAL',directionFields[style],-598,{'left','right','alternate','random'},'alternate')
+  makeSelector('vertical','VERTICAL',verticalFields[style],-651,{'up','down','alternate','random'},'up')
   redrawDirection(style)
  end
  local popupPane=subTabs.popup
- compactSlider(popupPane,'popupDuration','Duration',222,-267,' s')
- compactSlider(popupPane,'popupStartY','Starting height',222,-310,' px')
- compactSlider(popupPane,'popupRise','Vertical travel',222,-353,' px')
- compactSlider(popupPane,'popupPeak','Peak size',222,-396,'×')
- compactSlider(popupPane,'popupIn','Pop-in duration',222,-439,' %')
- compactSlider(popupPane,'popupHold','Peak hold',222,-482,' %')
- compactSlider(popupPane,'popupFade','Fade starts at',222,-525,' %')
- compactSlider(popupPane,'popupTravel','Side travel',222,-568,' px')
+ compactSlider(popupPane,'popupDuration','Duration',222,-403,' s')
+ compactSlider(popupPane,'popupStartY','Starting height',222,-440,' px')
+ compactSlider(popupPane,'popupRise','Vertical travel',222,-477,' px')
+ compactSlider(popupPane,'popupPeak','Peak size',222,-514,'×')
+ compactSlider(popupPane,'popupIn','Pop-in duration',222,-551,' %')
+ compactSlider(popupPane,'popupHold','Peak hold',222,-588,' %')
+ compactSlider(popupPane,'popupFade','Fade starts at',222,-625,' %')
+ compactSlider(popupPane,'popupTravel','Side travel',222,-662,' px')
  local floatPane=subTabs.float
- compactSlider(floatPane,'floatDuration','Duration',222,-267,' s')
- compactSlider(floatPane,'floatStartY','Starting height',222,-310,' px')
- compactSlider(floatPane,'floatRise','Vertical rise',222,-353,' px')
- compactSlider(floatPane,'floatDrift','Side drift',222,-396,' px')
- compactSlider(floatPane,'floatSway','Side sway',222,-439,' px')
- compactSlider(floatPane,'floatFade','Fade starts at',222,-482,' %')
+ compactSlider(floatPane,'floatDuration','Duration',222,-403,' s')
+ compactSlider(floatPane,'floatStartY','Starting height',222,-440,' px')
+ compactSlider(floatPane,'floatRise','Vertical rise',222,-477,' px')
+ compactSlider(floatPane,'floatDrift','Side drift',222,-514,' px')
+ compactSlider(floatPane,'floatSway','Side sway',222,-551,' px')
+ compactSlider(floatPane,'floatFade','Fade starts at',222,-588,' %')
  local bouncePane=subTabs.bounce
- compactSlider(bouncePane,'bounceDuration','Duration',222,-267,' s')
- compactSlider(bouncePane,'bounceStartY','Starting height',222,-310,' px')
- compactSlider(bouncePane,'bounceHeight','Bounce height',222,-353,' px')
- compactSlider(bouncePane,'bouncePeak','Peak size',222,-396,'×')
- compactSlider(bouncePane,'bounceDecay','Damping',222,-439,'')
- compactSlider(bouncePane,'bounceFade','Fade starts at',222,-482,' %')
- compactSlider(bouncePane,'bounceTravel','Side travel',222,-525,' px')
- local resetStyleButton=button(animation,'RESET THIS STYLE',220,-657,235,32,function()
+ compactSlider(bouncePane,'bounceDuration','Duration',222,-403,' s')
+ compactSlider(bouncePane,'bounceStartY','Starting height',222,-440,' px')
+ compactSlider(bouncePane,'bounceHeight','Bounce height',222,-477,' px')
+ compactSlider(bouncePane,'bouncePeak','Peak size',222,-514,'×')
+ compactSlider(bouncePane,'bounceDecay','Damping',222,-551,'')
+ compactSlider(bouncePane,'bounceFade','Fade starts at',222,-588,' %')
+ compactSlider(bouncePane,'bounceTravel','Side travel',222,-625,' px')
+ -- Classic Blizzard FCT-style crit burst and continuous scrolling.
+ -- More compact vertical spacing fits timing, motion and scale without
+ -- hiding any of the normal/critical position offset sliders on the right.
+ local powPane=subTabs.pow
+ compactSlider(powPane,'powDuration','Total duration',222,-403,' s')
+ compactSlider(powPane,'powStartY','Starting height',222,-430,' px')
+ compactSlider(powPane,'powRise','Vertical travel',222,-457,' px')
+ compactSlider(powPane,'powTravel','Side travel',222,-484,' px')
+ compactSlider(powPane,'powFade','Fade starts at',222,-511,' %')
+ compactSlider(powPane,'powPhaseDuration','Crit burst / duration',222,-538,'')
+ compactSlider(powPane,'powRatio','Peak timing ratio',222,-565,'')
+ compactSlider(powPane,'powInitScale','Start scale',222,-592,'x')
+ compactSlider(powPane,'powMidScale','Mid scale',222,-619,'x')
+ compactSlider(powPane,'powEndScale','End scale',222,-646,'x')
+ local powToggle
+ -- Place the switch in POW's subtitle strip: the footer begins at y=-704.
+ powToggle=toggleRow(powPane,'Enable POW on critical hits',-347,function()
+  db.powEnabled=not db.powEnabled
+  powToggle:RefreshSwitch(db.powEnabled)
+  if animationPreview then animationPreview:Refresh(true) end
+ end)
+ powToggle:RefreshSwitch(db.powEnabled)
+ local resetStyleButton=button(animation,'RESET THIS STYLE',220,-262,235,32,function()
   for _,key in ipairs(profiles[db.animationStyle] or profiles.arc) do db[key]=defaults[key] end
   for _,key in ipairs(profiles[db.animationStyle] or profiles.arc) do
    local widget=animationSliders[key]
@@ -1861,9 +2627,11 @@ local function createWindow()
     if widget.edit then widget.edit:SetText(string.format('%d',defaults[key])) end
    end
   end
+  if db.animationStyle=='pow' then powToggle:RefreshSwitch(db.powEnabled) end
   redrawDirection(db.animationStyle)
+  if animationPreview then animationPreview:Refresh(true) end
  end)
- local previewStyleButton=button(animation,'PREVIEW STYLE',469,-657,250,32,function()
+ local previewStyleButton=button(animation,'PREVIEW STYLE',469,-262,250,32,function()
   if not previewAnchor then
    previewAnchor=CreateFrame('Frame',nil,UIParent)
    previewAnchor:SetSize(160,12);previewAnchor:SetPoint('CENTER',UIParent,'CENTER',0,-80)
@@ -1874,11 +2642,24 @@ local function createWindow()
  addResponsive(function(extra)
   local half=(499+extra-14)/2
   resetStyleButton:SetSize(half,32)
-  anchorTopLeft(resetStyleButton,animation,220,-657)
+  anchorTopLeft(resetStyleButton,animation,220,-262)
   previewStyleButton:SetSize(half,32)
-  anchorTopLeft(previewStyleButton,animation,220+half+14,-657)
+  anchorTopLeft(previewStyleButton,animation,220+half+14,-262)
  end)
  selectAnimationStyle(db.animationStyle or 'arc')
+ -- Match the typography, dividing rule and accent line used by the other
+ -- left-navigation sections rather than a separately styled PROFILE title.
+ header(profilesPane,'Profile','Save & Share - manage your saved configurations')
+ -- Export/import is isolated in a separate module. A saved profile changes
+ -- only persisted configuration and never executes pasted text as Lua code.
+ if _G.ShaaenFCTProfiles and _G.ShaaenFCTProfiles.BuildOptions then
+  _G.ShaaenFCTProfiles:BuildOptions(profilesPane,currentUISkin,function()
+   if _G.ShaaenFCTFrameManager then _G.ShaaenFCTFrameManager:Refresh() end
+   if db.damageSource=='player' then enableNative() else disableNative() end
+  end,function(fs,size)
+   setFont(fs,size,db.uiFont or defaultUIFont)
+  end)
+ end
  -- ABOUT / separate from Help for a clean sidebar navigation.
  header(about,'About shaaenFCT','Floating Combat Text  /  Player & Guild')
  section(about,'WORLD OF WARCRAFT',-177)
@@ -1887,8 +2668,10 @@ local function createWindow()
  section(about,'MY GUILD',-290)
  label(about,'LES NO LIFE  /  NL',220,-320,17,1,.70,.39)
  label(about,'Guild community and shared adventures in WoW Forever.',220,-351,12,.72,.77,.83)
- section(about,'GUILD DISCORD INVITE',-411)
- label(about,'Paste your invite URL and save it for quick access.',220,-440,11,.73,.77,.82)
+ label(about,'BETA TESTER: Cyradis (thanks for the in-game debug help).',220,-380,11,.77,.83,.90)
+ section(about,'GUILD DISCORD',-411)
+ label(about,'Les No Life community Discord',220,-440,11,.73,.77,.82)
+ local guildDiscordURL='https://discord.gg/T6dYnaPsh'
  local discordInput=CreateFrame('EditBox',nil,about)
  discordInput:SetPoint('TOPLEFT',220,-467)
  discordInput:SetSize(493,30)
@@ -1898,58 +2681,35 @@ local function createWindow()
  discordInput:SetTextColor(1,.88,.72)
  if discordInput.SetTextInsets then discordInput:SetTextInsets(8,8,0,0) end
  colorTexture(discordInput,.13,.15,.19,1)
- if discordInput.SetMaxLetters then discordInput:SetMaxLetters(200) end
- discordInput:SetText(db.discordInvite or '')
- local discordStatus=label(about,'',220,-551,11,.70,.78,.84)
- local function refreshDiscordStatus()
-  local link=db.discordInvite or ''
-  discordStatus:SetText(link~='' and 'Saved. Select the URL above and press Ctrl+C to copy.' or 'No invite configured yet. This is not a generated invite link.')
- end
- local function saveDiscord()
-  local link=discordInput:GetText() or ''
-  link=link:match('^%s*(.-)%s*$')
-  if link~='' and not (link:match('^https://discord%.gg/') or link:match('^https://discord%.com/invite/')) then
-   discordStatus:SetText('Use a valid https://discord.gg/... invite URL.')
-   return
-  end
-  db.discordInvite=link
-  discordInput:SetText(link)
-  discordInput:ClearFocus()
-  refreshDiscordStatus()
- end
- local saveDiscordButton=button(about,'SAVE DISCORD LINK',220,-506,237,31,saveDiscord,true)
- local clearDiscordButton=button(about,'CLEAR LINK',469,-506,244,31,function()
-  db.discordInvite='';discordInput:SetText('');refreshDiscordStatus()
- end)
- addResponsive(function(extra)
-  local half=(493+extra-12)/2
-  saveDiscordButton:SetWidth(half)
-  anchorTopLeft(saveDiscordButton,about,220,-506)
-  clearDiscordButton:SetWidth(half)
-  anchorTopLeft(clearDiscordButton,about,220+half+12,-506)
- end)
- discordInput:SetScript('OnEnterPressed',saveDiscord)
- discordInput:SetScript('OnEscapePressed',function(self) self:SetText(db.discordInvite or '');self:ClearFocus() end)
- refreshDiscordStatus()
- label(about,'Built for personal damage filtering, custom fonts and animation styles.',220,-614,11,.64,.69,.75)
+ discordInput:SetText(guildDiscordURL)
+ discordInput:SetScript('OnEnterPressed',function(self) self:HighlightText();self:SetFocus() end)
+ discordInput:SetScript('OnEscapePressed',function(self) self:SetText(guildDiscordURL);self:ClearFocus() end)
+ discordInput:SetScript('OnEditFocusLost',function(self) self:SetText(guildDiscordURL) end)
+ button(about,'SELECT LINK FOR CTRL+C',220,-506,499,31,function()
+  discordInput:SetText(guildDiscordURL)
+  discordInput:SetFocus()
+  discordInput:HighlightText()
+ end,true)
+ label(about,'Discord URL: '..guildDiscordURL,220,-561,11,.70,.78,.84)
+ label(about,'Damage, incoming heals, XP, custom fonts and animation styles.',220,-614,11,.64,.69,.75)
 
  -- HELP / quick start and slash commands only.
  header(help,'Help','Quick start and slash commands')
  section(help,'QUICK START',-178)
- label(help,'1. Select SMART under General.',220,-209,12)
+ label(help,'1. Open Settings > General and select COVERAGE.',220,-209,12)
  label(help,'2. Open the Blizzard Combat Log.',220,-237,12)
- label(help,'3. Select My Actions and include Pet in its filter.',220,-265,12)
+ label(help,'3. Create and select ShaaenFCT in the Blizzard Combat Log.',220,-265,12)
  label(help,'4. Attack a target with a visible nameplate.',220,-293,12)
  section(help,'SLASH COMMANDS',-347)
  label(help,'/sfct                 Open / close settings',220,-377,12)
  label(help,'/sfct open            Open settings',220,-405,12)
- label(help,'/sfct source smart    Smart personal damage',220,-433,12)
- label(help,'/sfct source player   Blizzard native damage',220,-461,12)
+ label(help,'/sfct source coverage  Melee, spells, DoT, heal and XP',220,-433,12)
+ label(help,'/sfct source player   Blizzard FCT',220,-461,12)
  label(help,'/sfct source all      Unfiltered damage',220,-489,12)
  label(help,'/sfct status          Compact status',220,-517,12)
- label(help,'/sfct minimap show | hide | reset',220,-545,12)
+ label(help,'/sfct plate traffic  Damage routing counts',220,-545,12)
  label(help,'/sfct pet on | off    Own pet target filter',220,-573,12)
- label(help,'Use the NL minimap icon for settings and quick commands.',220,-598,11,.69,.73,.77)
+ label(help,'/sfct ui reset          Restore scale and opacity to 100%.',220,-602,11,.69,.73,.77)
  -- Persistent action bar: buttons remain at the bottom-right while resizing.
  local footerLine=fixedTexture(w,'BOTTOMLEFT',207,56,506,1,.25,.28,.33,.85)
  footerLine:SetPoint('BOTTOMRIGHT',w,'BOTTOMRIGHT',-35,56)
@@ -1968,70 +2728,71 @@ local function createWindow()
  reloadFooterButton:SetPoint('RIGHT',closeFooterButton,'LEFT',-10,0)
  -- Apply initial geometry, including any previously saved resized dimensions.
  layoutTabs()
- selectTab('general')
+ applyUISkin()
+ selectTab('settings')
  w:Hide()
+ window=w
  return w
 end
+-- Open from the minimap without depending on the /sfct command wrapper.
+-- At 0% opacity the window is technically shown but completely invisible.
+-- Always provide a recovery path when the player clicks the minimap icon.
+local function openSettingsCentered()
+ if not db then return false,'SavedVariables not initialized' end
+ local w=createWindow()
+ if not w then return false,'Settings window unavailable' end
+ if type(db.windowOpacity)~='number' or db.windowOpacity<10 then
+  db.windowOpacity=100
+  if w._opacitySlider then w._opacitySlider:SetValue(100) end
+ end
+ if type(db.windowScale)~='number' or db.windowScale<75 or db.windowScale>120 then
+  db.windowScale=100
+  if w._scaleSlider then w._scaleSlider:SetValue(100) end
+ end
+ -- Force a known visible position and alpha; a hidden frame still reports
+ -- IsShown() = true after :Show() if its inherited opacity remains zero.
+ w:SetAlpha(db.windowOpacity/100)
+ w:SetScale(db.windowScale/100)
+ w:ClearAllPoints()
+ w:SetPoint('CENTER',UIParent,'CENTER',0,0)
+ db.windowX=0;db.windowY=0
+ w:Show()
+ if type(w.Raise)=='function' then pcall(w.Raise,w) end
+ return true
+end
+_G.ShaaenFCTOpenSettings=openSettingsCentered
+-- Single authoritative toggle for minimap left clicks. Other settings panels
+-- and slash commands can open this same window; always inspect its live state.
+_G.ShaaenFCTToggleSettings=function()
+ if not db then return false,'SavedVariables not initialized' end
+ if window and window:IsShown() then
+  window:Hide()
+  return true
+ end
+ return openSettingsCentered()
+end
+
 local function status()
  say('v'..addonVersion()..' / '..(db.enabled and 'ENABLED' or 'DISABLED')..' / Source: '..db.damageSource)
- say('SMART: log='..smartStats.messages..', protected='..smartStats.hidden..', matched='..smartStats.matched..', discarded='..smartStats.discarded..', errors='..smartStats.failed..', flow='..tostring(smartFlow))
+ say('MATCHING: log='..smartStats.messages..', protected='..smartStats.hidden..', matched='..smartStats.matched..', discarded='..smartStats.discarded..', errors='..smartStats.failed..', flow='..tostring(smartFlow))
  say('PETS: own target filter='..tostring(db.petAssist)..', candidates='..petStats.candidates..', log matched='..petStats.matched..', unverified hits discarded')
+ local stats=plateDisplay and plateDisplay:Statistics() or {}
+ say('COVERAGE: physical='..coverageStats.physical..', magical='..coverageStats.magical..', unknown='..coverageStats.unknown..', log credited='..coverageStats.credited..', solo fallback='..coverageStats.soloFallback..', target alias='..coverageStats.targetAlias..', aliases ignored='..coverageStats.aliasSkipped..', zeros suppressed='..coverageStats.zeroSuppressed..', no evidence='..coverageStats.unverified..', tracked casts/swings='..coverageStats.tracked)
+ say('PLAYER FRAMES: green heals='..playerTextStats.heals..', violet XP='..playerTextStats.xp..', XP unavailable='..playerTextStats.ignored)
+ say('NAMEPLATE FRAMES: '..(db.plateDisplayEnabled and 'ON' or 'OFF')..', attached hits='..plateRenderStats.anchored..', fallback='..plateRenderStats.fallback..', created='..(stats.created or 0)..', active anchors='..(stats.attached or 0)..', releases='..(stats.removed or 0)..', anchor errors='..(stats.failed or 0))
  say('FINAL HITS: late='..killStats.late..', kills='..killStats.signals..', matched numbers='..killStats.numeric..', extended='..killStats.effects..', no damage amount='..killStats.labels..', unmatched='..killStats.unmatched..', inferred='..killStats.inferred..', removed plates='..killStats.removed..', UNIT_DIED='..killStats.died..', resolved kills='..killStats.lateSignals..', target fallback='..killFallbackStats.target..', recent hit='..killFallbackStats.personal..', nameplate missing='..killFallbackStats.noNameplate..', location missing='..killFallbackStats.noPosition)
 end
-engine:SetScript('OnEvent',function(_,event,...)
- if event=='ADDON_LOADED' then
-  local name=...
-  if name~=ADDON and name~='shaaenFCT' then return end
-  shaaenFCTDB=type(shaaenFCTDB)=='table' and shaaenFCTDB or {}
-  db=shaaenFCTDB
-  for key,value in pairs(defaults) do if db[key]==nil then db[key]=value end end
-  -- Upgrade users who still have the old default font PAIR; custom selections
-  -- (including custom critical fonts) are never overwritten.
-  if not db.arialDefaultsMigrated then
-   if db.font=='Friz Quadrata TT' and db.critFont=='BigDam' then
-    db.font='Arial';db.critFont='Arial'
-   end
-   db.arialDefaultsMigrated=true
-  end
-  for key,range in pairs(ranges) do
-   if type(db[key])~='number' then db[key]=defaults[key] end
-   db[key]=math.max(range[1],math.min(range[2],db[key]))
-  end
-  if type(db.showKillingBlow)~='boolean' then db.showKillingBlow=true end
-  if type(db.petAssist)~='boolean' then db.petAssist=true end
-  if not overkillShakeAmplitudes[db.overkillShakeIntensity] then
-   db.overkillShakeIntensity=defaults.overkillShakeIntensity
-  end
-  if type(db.discordInvite)~='string' then db.discordInvite='' end
-  for _,field in ipairs({'direction','popupDirection','floatDirection','bounceDirection'}) do
-   if db[field]~='alternate' and db[field]~='left' and db[field]~='right' and db[field]~='random' then
-    db[field]='alternate'
-   end
-  end
-  if db.animationStyle~='arc' and db.animationStyle~='popup' and db.animationStyle~='float' and db.animationStyle~='bounce' then db.animationStyle='arc' end
-  -- One-time migration: use Smart on both new and upgraded installations.
-  -- User selections made in 0.7+ are preserved across subsequent reloads.
-  if db.settingsVersion~=7 then db.damageSource='smart';db.settingsVersion=7 end
-  if db.damageSource~='smart' and db.damageSource~='player' and db.damageSource~='all' then db.damageSource='smart' end
-  if db.enabled then
-   if db.damageSource=='player' then enableNative() else disableNative() end
-   if db.damageSource=='smart' then enableFilteredLog() end
-  end
-  say('v'..addonVersion()..' loaded / '..(db.damageSource=='smart' and 'SMART' or db.damageSource)..' mode /sfct')
- elseif event=='PLAYER_LOGIN' then
-  if db and db.enabled and db.damageSource=='smart' then enableFilteredLog() end
- elseif event=='PLAYER_ENTERING_WORLD' or event=='PLAYER_REGEN_ENABLED' then
-  if db and db.enabled and db.damageSource=='player' then enableNative() end
- elseif event=='COMBAT_LOG_MESSAGE' then
-  local message,_,_,_,order=...
-  local ok=pcall(onFilteredCombatMessage,message,order)
-  if not ok then smartStats.failed=smartStats.failed+1 end
- elseif event=='NAME_PLATE_UNIT_ADDED' then
-  local unit=...
+-- Isolate nameplate lifetime handlers from the central OnEvent callback.
+-- WoW Forever limits a single Lua function to 60 captured upvalues.
+local function onNameplateAdded(unit)
   recentPlates[unit]=nil
   if db and db.enabled and C_NamePlate and C_NamePlate.GetNamePlateForUnit then
    local ok,plate=pcall(C_NamePlate.GetNamePlateForUnit,unit)
    if ok and plate then
+    -- Blizzard may reuse the frame: discard the previous enemy's DoT history.
+    coverageTargets[plate]=nil
+    coveragePlateEvents[plate]=nil
+    coverageCastPlates[plate]=nil
     -- Blizzard can reuse a nameplate for a new unit: freeze its old FX first.
     freezeOverkillsForPlate(plate,platePositions[plate])
     for i=#pendingKills,1,-1 do
@@ -2052,6 +2813,9 @@ engine:SetScript('OnEvent',function(_,event,...)
     killScheduled[plate]=nil;killDecorated[plate]=nil;lastHits[plate]=nil;lastShown[plate]=nil;inferredAt[plate]=nil;foreignKillPlates[plate]=nil;confirmedPersonalKills[plate]=nil
     if lastPersonalPlate==plate then lastPersonalPlate,lastPersonalAt=nil,nil end
     if lastTargetPlate==plate then lastTargetPlate,lastTargetAt=nil,nil end
+    -- Unmount old visual frames before Blizzard reuses the plate for a new mob.
+    detachNumbers(plate,platePositions[plate])
+    if plateDisplay then plateDisplay:Forget(plate) end
     -- Detached final-hit frames must never follow the newly reused plate.
     platePositions[plate]=nil
     plates[unit]=plate
@@ -2060,12 +2824,18 @@ engine:SetScript('OnEvent',function(_,event,...)
     if isUnitTarget(unit) then lastTargetPlate,lastTargetAt=plate,GetTime() end
    end
   end
- elseif event=='NAME_PLATE_UNIT_REMOVED' then
-  local unit=...
+end
+local function onNameplateRemoved(unit)
   -- Check while the unit token is still meaningful; afterward the client
   -- may erase the GUID and the nameplate frame immediately.
   local died=safeDead(unit)
   rememberRemoved(unit)
+  if plates[unit] then
+   coverageTargets[plates[unit]]=nil
+   coveragePlateEvents[plates[unit]]=nil
+   coverageCastPlates[plates[unit]]=nil
+  end
+  if plateDisplay and plates[unit] then plateDisplay:Forget(plates[unit]) end
   if recentPlates[unit] then
    killStats.removed=killStats.removed+1
    if died then
@@ -2080,6 +2850,96 @@ engine:SetScript('OnEvent',function(_,event,...)
   end
   plates[unit]=nil
   plateGuids[unit]=nil
+end
+engine:SetScript('OnEvent',function(_,event,...)
+ if event=='ADDON_LOADED' then
+  local name=...
+  if name~=ADDON and name~='ShaaenFCT' and name~='shaaenFCT' then return end
+  shaaenFCTDB=type(shaaenFCTDB)=='table' and shaaenFCTDB or {}
+  db=shaaenFCTDB
+  for key,value in pairs(defaults) do if db[key]==nil then db[key]=value end end
+  -- Upgrade users who still have the old default font PAIR; custom selections
+  -- (including custom critical fonts) are never overwritten.
+  if not db.arialDefaultsMigrated then
+   if db.font=='Friz Quadrata TT' and db.critFont=='BigDam' then
+    db.font='Arial';db.critFont='Arial'
+   end
+   db.arialDefaultsMigrated=true
+  end
+  -- Upgrade legacy Overkill presets to a numeric percentage.
+  if db.overkillShakeIntensity=='light' then db.overkillShakeIntensity=25
+  elseif db.overkillShakeIntensity=='medium' then db.overkillShakeIntensity=50
+  elseif db.overkillShakeIntensity=='strong' then db.overkillShakeIntensity=85 end
+  for key,range in pairs(ranges) do
+   if type(db[key])~='number' then db[key]=defaults[key] end
+   db[key]=math.max(range[1],math.min(range[2],db[key]))
+  end
+  -- One-time native-POW default migration. Never overwrite values that
+  -- differ from the previous defaults (user-customized animation presets).
+  -- New powRise, powTravel and powFade already inherit defaults above.
+  if not db.powNativeDefaultsMigrated then
+   local older={powDuration=.9,powPhaseDuration=.30,powRatio=.70,
+    powInitScale=.25,powMidScale=1.55}
+   for key,oldValue in pairs(older) do
+    if db[key]==oldValue then db[key]=defaults[key] end
+   end
+   db.powNativeDefaultsMigrated=true
+  end
+  if type(db.showKillingBlow)~='boolean' then db.showKillingBlow=true end
+  if type(db.plateDisplayEnabled)~='boolean' then db.plateDisplayEnabled=true end
+  if type(db.petAssist)~='boolean' then db.petAssist=true end
+  if type(db.combatLogEnabled)~='boolean' then db.combatLogEnabled=true end
+  if type(db.discordInvite)~='string' then db.discordInvite='' end
+  if not UI_COLOR_STYLES[db.uiColorStyle] then db.uiColorStyle='ember' end
+  if db.settingsSection~='general' and db.settingsSection~='style'
+      and db.settingsSection~='fonts' and db.settingsSection~='frame' then db.settingsSection='general' end
+  if type(db.windowScale)~='number' or db.windowScale~=db.windowScale then db.windowScale=100 end
+  db.windowScale=math.max(75,math.min(120,math.floor(db.windowScale+.5)))
+  if type(db.windowOpacity)~='number' or db.windowOpacity~=db.windowOpacity then db.windowOpacity=100 end
+  db.windowOpacity=math.max(30,math.min(100,math.floor(db.windowOpacity+.5)))
+  for _,field in ipairs({'direction','popupDirection','floatDirection','bounceDirection','powDirection'}) do
+   if db[field]~='alternate' and db[field]~='left' and db[field]~='right' and db[field]~='random' then
+    db[field]='alternate'
+   end
+  end
+  for _,field in ipairs({'verticalDirection','popupVerticalDirection','floatVerticalDirection','bounceVerticalDirection','powVerticalDirection'}) do
+   if db[field]~='up' and db[field]~='down' and db[field]~='alternate' and db[field]~='random' then db[field]='up' end
+  end
+  if db.animationStyle~='arc' and db.animationStyle~='popup' and db.animationStyle~='float' and db.animationStyle~='bounce' and db.animationStyle~='pow' then db.animationStyle='arc' end
+  if db.overkillAnimationPreset~='arc' and db.overkillAnimationPreset~='popup' and db.overkillAnimationPreset~='float' and db.overkillAnimationPreset~='bounce' and db.overkillAnimationPreset~='pow' then db.overkillAnimationPreset='arc' end
+ if type(db.powEnabled)~='boolean' then db.powEnabled=true end
+  -- v0.7.42 removes the selectable Smart mode. Keep player / all choices.
+  if db.damageSource~='coverage' and db.damageSource~='player' and db.damageSource~='all' then db.damageSource='coverage' end
+  db.settingsVersion=10
+  if _G.ShaaenFCTFrameManager then _G.ShaaenFCTFrameManager:Configure(db) end
+  if _G.ShaaenFCTProfiles then _G.ShaaenFCTProfiles:Configure(db,defaults,ranges) end
+  if db.damageSource=='player' then enableNative() else disableNative() end
+  if db.enabled and db.damageSource=='coverage' then enableFilteredLog() end
+  say('v'..addonVersion()..' loaded / '..db.damageSource..' mode /sfct')
+ elseif event=='PLAYER_LOGIN' then
+  xpPrevious,xpPreviousMax=snapshotXP()
+  if db and db.enabled and db.damageSource=='coverage' then enableFilteredLog() end
+ elseif event=='PLAYER_ENTERING_WORLD' or event=='PLAYER_REGEN_ENABLED' then
+  if event=='PLAYER_ENTERING_WORLD' then xpPrevious,xpPreviousMax=snapshotXP() end
+  if db then
+   if db.damageSource=='player' then enableNative() else disableNative() end
+  end
+ elseif event=='PLAYER_XP_UPDATE' then
+  showXPUpdate()
+ elseif event=='UNIT_SPELLCAST_SUCCEEDED' then
+  local unit=...
+  if unit=='player' then coverageTrack('target',true)
+  elseif unit=='pet' and db.petAssist then coverageTrack('pettarget',true) end
+ elseif event=='PLAYER_SWING' then
+  coverageTrack('target')
+ elseif event=='COMBAT_LOG_MESSAGE' then
+  local message,_,_,_,order=...
+  local ok=pcall(onFilteredCombatMessage,message,order)
+  if not ok then smartStats.failed=smartStats.failed+1 end
+ elseif event=='NAME_PLATE_UNIT_ADDED' then
+  onNameplateAdded(...)
+ elseif event=='NAME_PLATE_UNIT_REMOVED' then
+  onNameplateRemoved(...)
  elseif event=='PARTY_KILL' then
   local attackerGUID,victimGUID=...
   notePersonalKill(attackerGUID,victimGUID)
@@ -2093,20 +2953,29 @@ engine:SetScript('OnEvent',function(_,event,...)
    noteUnitDeath(guid)
   end
  elseif event=='UNIT_COMBAT' then
-  if not db or not db.enabled or (db.damageSource~='smart' and db.damageSource~='all') then return end
-  local unit,action,descriptor,amount=...
+  if not db or not db.enabled or (db.damageSource~='coverage' and db.damageSource~='all') then return end
+  local unit,action,descriptor,amount,school=...
   -- UNIT_COMBAT announces damage TAKEN, never the attacker.
   -- Ignore normal target/softenemy aliases to prevent duplicates.
   -- Once the mob is readably dead, a soft token may be the sole late signal.
   if type(unit)~='string' or not safeValue(action) then return end
   if unit=='player' then
+   -- These are incoming player events, not outgoing target damage.
+   -- Pass through protected amounts unchanged; never infer the attacker.
+   local fm=_G.ShaaenFCTFrameManager
+   if fm then
+    if action=='WOUND' or action=='DAMAGE' then
+     fm:ShowText('damageReceived',amount,safeValue(descriptor) and descriptor=='CRITICAL')
+    end
+   end
    -- Keep the amount untouched: on Forever it may be a secret combat value.
    -- A heal on someone else or the pet is deliberately not displayed here.
    if action=='HEAL' or action=='HEALED' then
-    local anchor=playerHealAnchor()
+    local anchor=(db.damageSource=='coverage' and playerDisplay and playerDisplay:Attach('heal')) or playerHealAnchor()
     local critical=safeValue(descriptor) and descriptor=='CRITICAL'
     local ok,shown=pcall(startNumber,anchor,amount,critical,false,false,nil,true)
-    if not ok or not shown then smartStats.failed=smartStats.failed+1 end
+    if not ok or not shown then smartStats.failed=smartStats.failed+1
+    else playerTextStats.heals=playerTextStats.heals+1 end
    end
    return
   end
@@ -2146,11 +3015,39 @@ engine:SetScript('OnEvent',function(_,event,...)
     if ok and p then plate=p;plates[unit]=p end
    end
   elseif (unit=='softinteract' or unit=='softenemy' or unit=='target') then
-   local entry=findLatePlateForUnit(unit)
-   if entry then plate=entry.plate end
+   if db.damageSource=='coverage' and unit=='target' then plate=livePlateForUnit(unit) end
+   if not plate then
+    local entry=findLatePlateForUnit(unit)
+    if entry then plate=entry.plate end
+   end
   end
   if not plate then return end
-  if db.damageSource=='smart' then queueSmartHit(unit,plate,amount,critical,notice,isGlancing,blockKind)
+  local now=GetTime()
+  -- Do not treat the same target/nameplate report as two separate hits.
+  -- Prefer the nameplate token, because it stays tied to its actual target.
+  if db.damageSource=='coverage' then
+   if unit:match('^nameplate%d+$') then
+    coveragePlateEvents[plate]={at=now,action=action}
+    for i=#smartPending,1,-1 do
+     local hit=smartPending[i]
+     if hit.coverageAlias and hit.plate==plate and hit.coverageAction==action
+       and now-hit.at<=COVERAGE_ALIAS_WINDOW and now-hit.at>=0 then
+      table.remove(smartPending,i);coverageStats.aliasSkipped=coverageStats.aliasSkipped+1
+     end
+    end
+   elseif unit=='target' and coverageAliasDuplicate(plate,action,now) then
+    coverageStats.aliasSkipped=coverageStats.aliasSkipped+1
+    return
+   elseif unit=='target' then coverageStats.targetAlias=coverageStats.targetAlias+1 end
+   -- Only inspect ordinary numbers. Protected amounts must pass unchanged
+   -- to FontString:SetText() and cannot be tested for zero.
+   if not notice and safeValue(amount) and type(amount)=='number' and amount<=0 then
+    coverageStats.zeroSuppressed=coverageStats.zeroSuppressed+1
+    return
+   end
+  end
+  if db.damageSource=='coverage' then
+   queueSmartHit(unit,plate,amount,critical,notice,isGlancing,blockKind,coverageKind(school,notice),action)
   else
    local late=recentForPlate(plate)~=nil
    local ok,shown=pcall(startNumber,plate,amount,critical,false,late,notice,false,isGlancing,blockKind)
@@ -2171,6 +3068,9 @@ local function registerOptional(name)
 end
 registerOptional('COMBAT_LOG_MESSAGE')
 registerOptional('UNIT_COMBAT')
+registerOptional('PLAYER_XP_UPDATE')
+registerOptional('UNIT_SPELLCAST_SUCCEEDED')
+registerOptional('PLAYER_SWING')
 registerOptional('PARTY_KILL')
 registerOptional('UNIT_DIED')
 SLASH_SHAAENFCT1='/sfct'
@@ -2178,14 +3078,69 @@ SLASH_SHAAENFCT2='/shaaenfct'
 SlashCmdList.SHAAENFCT=function(msg)
  if not db then say('Addon not initialized.');return end
  msg=(msg or ''):lower():match('^%s*(.-)%s*$')
- if msg=='source smart' or msg=='source experimental' then setSource('smart');say('SMART source / make sure the Combat Log filter is My Actions');return end
- if msg=='source player' or msg=='source moi' then setSource('player');say('Blizzard source: your damage only');return end
+ if msg=='source coverage' or msg=='source complete' then
+  setSource('coverage');say('COVERAGE: all UNIT_COMBAT damage on tracked targets (solo best-effort); nameplate frames ON')
+  db.plateDisplayEnabled=true;return
+ end
+ if msg=='source smart' or msg=='source experimental' then setSource('coverage');say('SMART mode was removed; using COVERAGE.');return end
+ if msg=='source player' or msg=='source moi' then setSource('player');say('Blizzard FCT: native floating combat text');return end
  if msg=='source all' or msg=='source tous' then setSource('all');say('Addon source: all damage (including other players)');return end
  if msg=='source' then say('Current source: '..db.damageSource);return end
+ if msg=='plate on' or msg=='plate off' then
+  db.plateDisplayEnabled=msg=='plate on'
+  clearNumbers()
+  say('Nameplate-attached frames: '..(db.plateDisplayEnabled and 'ON' or 'OFF'))
+  return
+ end
+ if msg=='player preview' then
+  local heal=(playerDisplay and playerDisplay:Attach('heal')) or playerHealAnchor()
+  local xp=(playerDisplay and playerDisplay:Attach('xp')) or playerHealAnchor()
+  local okA,a=pcall(startNumber,heal,1234,false,true,false,nil,true)
+  local okB,b=pcall(startNumber,xp,'+250 XP',false,true,false,nil,true,nil,nil,nil,true)
+  say('Player frames preview: heal='..tostring(okA and a)..', XP='..tostring(okB and b))
+  return
+ end
+ if msg=='plate traffic' then
+  say('COVERAGE EVENTS: physical='..coverageStats.physical..', magical='..coverageStats.magical..', unknown='..coverageStats.unknown..', log credited='..coverageStats.credited..', solo fallback='..coverageStats.soloFallback..', alias skipped='..coverageStats.aliasSkipped..', no evidence='..coverageStats.unverified)
+  say('DoT ticks are included with victim damage when available. UNIT_COMBAT alone does not reliably identify an individual DoT or its attacker.')
+  return
+ end
+ if msg=='plate status' then
+  local stats=plateDisplay and plateDisplay:Statistics() or {}
+  say('COVERAGE: physical='..coverageStats.physical..', magical='..coverageStats.magical..', unknown='..coverageStats.unknown..', log credited='..coverageStats.credited..', solo fallback='..coverageStats.soloFallback..', target alias='..coverageStats.targetAlias..', aliases ignored='..coverageStats.aliasSkipped..', zeros suppressed='..coverageStats.zeroSuppressed..', no evidence='..coverageStats.unverified..', tracked casts/swings='..coverageStats.tracked)
+ say('PLAYER FRAMES: green heals='..playerTextStats.heals..', violet XP='..playerTextStats.xp..', XP unavailable='..playerTextStats.ignored)
+ say('NAMEPLATE FRAMES: '..(db.plateDisplayEnabled and 'ON' or 'OFF')..', attached hits='..plateRenderStats.anchored..', fallback='..plateRenderStats.fallback..', created='..(stats.created or 0)..', anchors='..(stats.attached or 0)..', recycled='..(stats.reused or 0)..', errors='..(stats.failed or 0))
+  return
+ end
+ if msg=='plate preview' then
+  local targetPlate
+  for unit,plate in pairs(plates) do
+   if isUnitTarget(unit) then targetPlate=plate;break end
+  end
+  if not targetPlate and C_NamePlate and type(C_NamePlate.GetNamePlateForUnit)=='function' then
+   local ok,plate=pcall(C_NamePlate.GetNamePlateForUnit,'target')
+   if ok then targetPlate=plate end
+  end
+  local visible=targetPlate~=nil
+  if visible and targetPlate.IsShown then
+   local ok,shown=pcall(targetPlate.IsShown,targetPlate)
+   visible=ok and safeValue(shown) and shown==true
+  end
+  if visible then
+   local ok,shown=pcall(startNumber,targetPlate,1234,false,true,false)
+   if ok and shown then
+    plateRenderStats.preview=plateRenderStats.preview+1
+    say('Nameplate frame preview: 1234')
+    return
+   end
+  end
+  say('Preview unavailable: target an enemy with a visible nameplate.')
+  return
+ end
  if msg=='pet on' then db.petAssist=true;clearQueues();say('Own pet target enabled. Select My Actions in the Combat Log (include Pet and Misses).');return end
- if msg=='pet off' then db.petAssist=false;clearQueues();say('Own pet target disabled. Only your selected target is eligible in Smart mode.');return end
- if msg=='pet' then say('Own pet target: '..(db.petAssist and 'ON' or 'OFF')..'. No solo damage guessing; filtered combat-log credits required.');return end
- if msg=='status' or msg=='debug' or msg=='smart' then status();return end
+ if msg=='pet off' then db.petAssist=false;clearQueues();say('Own pet target disabled. Only your selected target is eligible for log-confirmed hits.');return end
+ if msg=='pet' then say('Own pet target: '..(db.petAssist and 'ON' or 'OFF')..'. Coverage can use solo fallback; group hits require credits.');return end
+ if msg=='status' or msg=='debug' then status();return end
  if msg=='overkilltest' or msg=='finaltest' then
   local targetPlate
   for unit,plate in pairs(plates) do
@@ -2207,9 +3162,33 @@ SlashCmdList.SHAAENFCT=function(msg)
   end
   return
  end
+ if msg=='versiontest' and type(_G.ShaaenFCTTestUpdatePopup)=='function' then
+  _G.ShaaenFCTTestUpdatePopup();return
+ end
+ if msg=='versioncheck' and type(_G.ShaaenFCTCheckPeerVersion)=='function' then
+  _G.ShaaenFCTCheckPeerVersion();say('Checked known peer versions; GitHub release status requires a browser.');return
+ end
+ if msg=='ui reset' or msg=='windowreset' then
+  db.windowScale=100;db.windowOpacity=100
+  if window then
+   window:SetScale(1);window:SetAlpha(1)
+   if window._scaleSlider then window._scaleSlider:SetValue(100) end
+   if window._opacitySlider then window._opacitySlider:SetValue(100) end
+   window:Show()
+  else createWindow():Show() end
+  say('Settings scale and opacity restored to 100%.')
+  return
+ end
+ if msg=='center' or msg=='open center' or msg=='minimap open' then
+  local ok,err=pcall(openSettingsCentered)
+  if not ok then say('Unable to open settings: '..tostring(err)) end
+  return
+ end
  if msg=='open' or msg=='options' then createWindow():Show();return end
  if msg=='close' then if window then window:Hide() end;return end
- if msg=='off' then db.enabled=false;clearNumbers();clearQueues();enableNative();say('disabled');return end
+  if msg=='off' then db.enabled=false;clearNumbers();clearQueues();
+   if db.damageSource=='player' then enableNative() else disableNative() end
+   say('disabled');return end
  if msg=='on' then db.enabled=true;setSource(db.damageSource);say('enabled');return end
  local w=createWindow()
  if w:IsShown() then w:Hide() else w:Show() end

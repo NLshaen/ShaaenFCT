@@ -1,26 +1,28 @@
-# shaaenFCT
+# ShaaenFCT
 
 Floating combat text addon for **WoW Forever**.
 
-Current release: **v0.7.27**.
+Current version: **v0.7.49**.
 
 ## Installation
 
-Place the repository contents in `Interface/AddOns/shaaenFCT/`, then run `/reload` in game. Open the addon configuration with `/sfct`.
+Download [ShaaenFCT_v0.7.49.zip](https://github.com/NLshaen/ShaaenFCT/releases/download/v0.7.49/ShaaenFCT_v0.7.49.zip), extract the `ShaaenFCT` folder into `Interface/AddOns/`, then run `/reload` in game. Open the addon settings with `/sfct` or the minimap icon.
 
 ## Features
 
-- Animated combat text on enemy nameplates (Arc, Popup, Float and Bounce)
-- Smart combat-log filtering for player and pet actions
-- MISS, DODGE, PARRY, BLOCK and GLANCING feedback
-- Green incoming healing text
-- Final-hit / Overkill effect with a configurable shake
-- Custom font support and a resizable configuration window
+- Damage numbers on independent frames anchored to enemy nameplates, with Arc, Popup, Float, Bounce and POW animations
+- **Coverage** mode for available melee, spell, DoT and area-damage reports on tracked nameplates
+- Green incoming-heal numbers in a dedicated frame attached to the player
+- Purple experience-gain numbers in a separate player frame
+- MISS, DODGE, PARRY, BLOCK and GLANCING feedback, plus configurable Overkill effects
+- Custom fonts and interface themes, scale (75–120%) and opacity (30–100%) controls
+- Minimap icon opens the configuration window in the screen center
+- v0.7.45 fixes WoW Forever's 60-upvalue limit by splitting the nameplate event handlers
 
-See [`README.txt`](README.txt) for version-specific instructions and known client limitations.
+## Limitations
 
-## Notes
+WoW Forever may restrict combat values and event attribution. **Coverage is best-effort in solo play** for unconfirmed source events; an observed damage event is not proof that the player caused it. For details and commands, see [README.txt](README.txt).
 
-In Smart mode, configure the game's Combat Log with **My Actions**, including pet and miss/block events. WoW Forever's `UNIT_COMBAT` events may not identify the source of damage.
+## Releases
 
-The original full addon archive is provided separately as `shaaenFCT_0.7.27_blocked_damage_fix.zip` in this conversation. This repository contains the extracted source files.
+Download the latest package from [GitHub Releases](https://github.com/NLshaen/ShaaenFCT/releases/latest).

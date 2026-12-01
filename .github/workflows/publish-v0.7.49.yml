@@ -1,0 +1,90 @@
+name: Publish ShaaenFCT
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v0.7.49.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: shaaenfct-publish-v0.7.49
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'NLshaen/ShaaenFCT'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify ShaaenFCT_v0.7.49.zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -qx '## Version: 0.7.49' ShaaenFCT.toc
+          grep -qx '## Interface: 16001' ShaaenFCT.toc
+          mkdir -p staging/ShaaenFCT
+          while IFS= read -r source; do
+            test -f "$source" || { echo "Missing addon file: $source" >&2; exit 1; }
+            cp --parents "$source" staging/ShaaenFCT/
+          done < <(grep -E '^[A-Za-z0-9_./-]+\.lua$' ShaaenFCT.toc)
+          cp ShaaenFCT.toc README.md README.txt staging/ShaaenFCT/
+          cp Fonts/HOW_TO_ADD_FONTS.txt staging/ShaaenFCT/Fonts/
+          cp -a Textures staging/ShaaenFCT/
+          (cd staging && zip -qr ../ShaaenFCT_v0.7.49.zip ShaaenFCT)
+          unzip -t ShaaenFCT_v0.7.49.zip
+          unzip -p ShaaenFCT_v0.7.49.zip ShaaenFCT/ShaaenFCT.toc | grep -qx '## Version: 0.7.49'
+          unzip -Z1 ShaaenFCT_v0.7.49.zip | grep -qx 'ShaaenFCT/FrameManager.lua'
+          unzip -Z1 ShaaenFCT_v0.7.49.zip | grep -qx 'ShaaenFCT/CombatFilter.lua'
+          unzip -Z1 ShaaenFCT_v0.7.49.zip | grep -qx 'ShaaenFCT/Textures/DropdownChevron.tga'
+      - name: Create GitHub tag and release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'NOTES'
+          ## Nouveautés
+          - Cinq frames de texte avec ancrages, couleurs, profils et animations indépendantes.
+          - Texte dynamique normal/critique en aperçu, color picker et interface responsive.
+          - Profil sauvegardable, chargeable et partageable en copier/coller.
+          - Notifications de soins, dégâts subis, procs, XP, réputation et argent.
+          
+          ## Corrections
+          - Filtres du journal de combat Blizzard ShaaenFCT : création et mise à jour.
+          - Protections des données secrètes de combat WoW Forever.
+          - Correction du rendu des frames, texte seulement et préfixe négatif des dégâts reçus.
+          - Menus, flèches, icône de minimap, thèmes, contours et organisation de FRAME.
+          - Installation avec dossier ShaaenFCT et fichier ShaaenFCT.toc.
+          
+          ## Compatibilité
+          WoW Forever, Interface 16001. Certaines valeurs de combat restent protégées par le client ; test en jeu nécessaire.
+          
+          ## Installation
+          Extraire le dossier ShaaenFCT dans Interface/AddOns/, puis /reload.
+          NOTES
+          if gh release view v0.7.49 --repo NLshaen/ShaaenFCT >/dev/null 2>&1; then
+            gh release upload v0.7.49 ShaaenFCT_v0.7.49.zip --repo NLshaen/ShaaenFCT --clobber
+            gh release edit v0.7.49 --repo NLshaen/ShaaenFCT --title 'ShaaenFCT_v0.7.49' --notes-file release-notes.md --latest
+          else
+            gh release create v0.7.49 ShaaenFCT_v0.7.49.zip \
+              --repo NLshaen/ShaaenFCT \
+              --target "$GITHUB_SHA" \
+              --title 'ShaaenFCT_v0.7.49' \
+              --notes-file release-notes.md --latest
+          fi
+      - name: Add complete commit-linked changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/update_release_notes.py v0.7.49
+      - name: Trigger Discord and CurseForge publications
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run discord-release.yml --repo NLshaen/ShaaenFCT --ref main --field tag=v0.7.49
+          gh workflow run publish-curseforge.yml --repo NLshaen/ShaaenFCT --ref main --field tag=v0.7.49
