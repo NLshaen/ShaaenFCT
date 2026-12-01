@@ -1,0 +1,89 @@
+name: Publish ShaaenFCT
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v0.7.50.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: shaaenfct-publish-v0.7.50
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'NLshaen/ShaaenFCT'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify ShaaenFCT_v0.7.50.zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -qx '## Version: 0.7.50' ShaaenFCT.toc
+          grep -qx '## Interface: 16001' ShaaenFCT.toc
+          mkdir -p staging/ShaaenFCT
+          while IFS= read -r source; do
+            test -f "$source" || { echo "Missing addon file: $source" >&2; exit 1; }
+            cp --parents "$source" staging/ShaaenFCT/
+          done < <(grep -E '^[A-Za-z0-9_./-]+\.lua$' ShaaenFCT.toc)
+          cp ShaaenFCT.toc README.md README.txt staging/ShaaenFCT/
+          cp -a Fonts/. staging/ShaaenFCT/Fonts/
+          cp -a Textures staging/ShaaenFCT/
+          (cd staging && zip -qr ../ShaaenFCT_v0.7.50.zip ShaaenFCT)
+          unzip -t ShaaenFCT_v0.7.50.zip
+          unzip -p ShaaenFCT_v0.7.50.zip ShaaenFCT/ShaaenFCT.toc | grep -qx '## Version: 0.7.50'
+          unzip -Z1 ShaaenFCT_v0.7.50.zip | grep -qx 'ShaaenFCT/FrameManager.lua'
+          unzip -Z1 ShaaenFCT_v0.7.50.zip | grep -qx 'ShaaenFCT/CombatFilter.lua'
+          unzip -Z1 ShaaenFCT_v0.7.50.zip | grep -qx 'ShaaenFCT/DamageZeroGuard.lua'
+          unzip -Z1 ShaaenFCT_v0.7.50.zip | grep -qx 'ShaaenFCT/LogoAssets.lua'
+          unzip -Z1 ShaaenFCT_v0.7.50.zip | grep -qx 'ShaaenFCT/Textures/NLHeaderEmerald.tga'
+          unzip -Z1 ShaaenFCT_v0.7.50.zip | grep -qx 'ShaaenFCT/Textures/NLMinimapEmber.tga'
+          unzip -Z1 ShaaenFCT_v0.7.50.zip | grep -qx 'ShaaenFCT/Textures/DropdownChevron.tga'
+      - name: Create GitHub tag and release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'NOTES'
+          ## ShaaenFCT v0.7.50 — améliorations
+          - Nouveau logo NL métallique : cinq variantes (Ember, Glacier, Emerald, Amethyst et Graphite) synchronisées avec le thème sur le bandeau et la minimap.
+          - Affichage des dégâts reçus sous la forme -2 350 HP, y compris les aperçus NORMAL/CRITICAL, sans conversion des valeurs protégées.
+          - Détection des procs Ability corrigée pour les notifications COMBAT_TEXT_UPDATE / SPELL_ACTIVE accessibles, les overlays et les glows compatibles.
+          - Correction des faux dégâts 0 sur certaines attaques, notamment Heroic Strike et Raptor Strike.
+          
+          ## Notes techniques
+          - WoW Forever (Interface 16001). Les valeurs de combat secrètes ne sont pas inspectées.
+          - L'affichage réel des procs reste limité aux événements que le client transmet aux addons.
+          - Les profils, les animations, les options FRAME et les polices existantes sont conservés.
+          
+          ## Installation
+          Extraire le dossier ShaaenFCT dans Interface/AddOns/, puis utiliser /reload.
+          NOTES
+          if gh release view v0.7.50 --repo NLshaen/ShaaenFCT >/dev/null 2>&1; then
+            gh release upload v0.7.50 ShaaenFCT_v0.7.50.zip --repo NLshaen/ShaaenFCT --clobber
+            gh release edit v0.7.50 --repo NLshaen/ShaaenFCT --title 'ShaaenFCT_v0.7.50' --notes-file release-notes.md --latest
+          else
+            gh release create v0.7.50 ShaaenFCT_v0.7.50.zip \
+              --repo NLshaen/ShaaenFCT \
+              --target "$GITHUB_SHA" \
+              --title 'ShaaenFCT_v0.7.50' \
+              --notes-file release-notes.md --latest
+          fi
+      - name: Add complete commit-linked changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/update_release_notes.py v0.7.50
+      - name: Trigger Discord and CurseForge publications
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run discord-release.yml --repo NLshaen/ShaaenFCT --ref main --field tag=v0.7.50
+          gh workflow run publish-curseforge.yml --repo NLshaen/ShaaenFCT --ref main --field tag=v0.7.50
