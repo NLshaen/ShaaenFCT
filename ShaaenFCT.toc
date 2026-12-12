@@ -15,6 +15,7 @@ Profiles.lua
 ProfilesUI.lua
 FrameUITheme.lua
 LogoAssets.lua
+AppearancePresets.lua
 FrameColorPicker.lua
 FrameStyles.lua
 FramePreview.lua

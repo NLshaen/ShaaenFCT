@@ -126,7 +126,7 @@ local baseFonts = {
 }
 local defaults = {
  enabled=true, plateDisplayEnabled=true, discordInvite='', damageSource='coverage', combatLogEnabled=true, petAssist=true, showKillingBlow=true, overkillDuration=1.35, overkillShakeIntensity=50, overkillAnimationPreset='arc', font=defaultFont, critFont=defaultFont, uiFont=defaultUIFont,
- uiColorStyle='ember', settingsSection='general', windowScale=100, windowOpacity=100,
+ uiColorStyle='ember', interfaceStyle='modern', settingsSection='general', windowScale=100, windowOpacity=100,
  outline=true, size=27, critScale=1.5, duration=.9, startY=22,
  rise=65, arc=65, curve=40, fade=55, direction='alternate', animationStyle='arc',
  popupDirection='alternate', floatDirection='alternate', bounceDirection='alternate', powDirection='alternate',
@@ -1565,7 +1565,15 @@ local UI_COLOR_STYLES={
  amethyst={name='Amethyst',accent={.78,.58,1},soft={.89,.77,1},window={.081,.072,.107},sidebar={.104,.084,.134},button={.164,.137,.207},hover={.55,.31,.80}},
  graphite={name='Graphite',accent={.84,.87,.92},soft={1,1,1},window={.073,.079,.091},sidebar={.091,.098,.111},button={.155,.164,.181},hover={.60,.66,.74}},
 }
+local INTERFACE_SKINS={
+ forever={accent={.98,.59,.28},soft={1,.82,.59},window={.085,.065,.060},
+  sidebar={.126,.083,.073},button={.204,.129,.100},hover={.76,.35,.15}},
+ blizzard={accent={.96,.79,.43},soft={1,.91,.67},window={.19,.127,.073},
+  sidebar={.27,.169,.091},button={.35,.233,.119},hover={.76,.54,.24}},
+}
 local function currentUISkin()
+ if db and INTERFACE_SKINS[db.interfaceStyle] then return INTERFACE_SKINS[db.interfaceStyle] end
+ -- Modern retains the old color palette so previous branding still works.
  return UI_COLOR_STYLES[db and db.uiColorStyle] or UI_COLOR_STYLES.ember
 end
 local function tintTexture(tx,c,a)
@@ -1573,13 +1581,19 @@ local function tintTexture(tx,c,a)
  if tx.SetColorTexture then tx:SetColorTexture(c[1],c[2],c[3],a or 1)
  else tx:SetTexture('Interface\\Buttons\\WHITE8X8');tx:SetVertexColor(c[1],c[2],c[3],a or 1) end
 end
+local function activeUIFont()
+ if db and db.interfaceStyle=='blizzard' and db.uiFont==defaultUIFont then
+  return 'Friz Quadrata TT'
+ end
+ return db.uiFont or defaultUIFont
+end
 local function trackUI(fs,size)
- setFont(fs,size,db.uiFont or defaultUIFont)
+ setFont(fs,size,activeUIFont())
  uiTextEntries[#uiTextEntries+1]={fs=fs,size=size}
 end
 local function refreshUIFont()
  for _,item in ipairs(uiTextEntries) do
-  setFont(item.fs,item.size,db.uiFont or defaultUIFont)
+  setFont(item.fs,item.size,activeUIFont())
  end
  if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.ApplyFrameTheme then
   _G.ShaaenFCTFrameManager:ApplyFrameTheme()
@@ -1769,6 +1783,21 @@ local function createWindow()
  local topDivider=fixedTexture(w,'TOPLEFT',0,-68,755,1,.20,.24,.29,1)
  topDivider:ClearAllPoints();topDivider:SetPoint('TOPLEFT',w,'TOPLEFT',0,-68)
  topDivider:SetPoint('TOPRIGHT',w,'TOPRIGHT',0,-68)
+ -- Thin copper/bronze window outline for the two classic UI looks.
+ local frameOutline={}
+ for _,side in ipairs({'left','right','bottom'}) do
+  local tx=w:CreateTexture(nil,'BORDER')
+  tx:SetTexture('Interface\\Buttons\\WHITE8X8')
+  if side=='left' then
+   tx:SetPoint('TOPLEFT',w,'TOPLEFT');tx:SetPoint('BOTTOMLEFT',w,'BOTTOMLEFT');tx:SetWidth(3)
+  elseif side=='right' then
+   tx:SetPoint('TOPRIGHT',w,'TOPRIGHT');tx:SetPoint('BOTTOMRIGHT',w,'BOTTOMRIGHT');tx:SetWidth(3)
+  else
+   tx:SetPoint('BOTTOMLEFT',w,'BOTTOMLEFT');tx:SetPoint('BOTTOMRIGHT',w,'BOTTOMRIGHT');tx:SetHeight(3)
+  end
+  tx:Hide()
+  frameOutline[#frameOutline+1]=tx
+ end
  local sidebar=fixedTexture(w,'TOPLEFT',0,-69,191,645,.080,.092,.113,.95)
  sidebar:ClearAllPoints();sidebar:SetPoint('TOPLEFT',w,'TOPLEFT',0,-69)
  sidebar:SetPoint('BOTTOMLEFT',w,'BOTTOMLEFT',0,0)
@@ -1908,7 +1937,7 @@ local function createWindow()
  nav('profiles','PROFILE',-199)
  nav('help','HELP',-251)
  nav('about','ABOUT',-303)
- for i,entry in ipairs({{'general','GENERAL'},{'style','STYLE'},{'fonts','FONTS'},{'frame','FRAME'}}) do
+ for i,entry in ipairs({{'general','GENERAL'},{'style','APPEARANCE'},{'fonts','FONTS'},{'frame','FRAME'}}) do
   local key,name=entry[1],entry[2]
   local b=button(settingsBar,name,2+(i-1)*167,-4,158,34,function() selectSettingsSection(key) end)
   settingsButtons[key]=b
@@ -2286,70 +2315,18 @@ local function createWindow()
    label(typeface,'Try /reload or report the error shown in chat.',220,-183,12,1,.70,.42)
   end)
  end
- -- SETTINGS > STYLE: color presets tint only interface surfaces and controls.
- -- Never recolor floating combat text, native unit frames or game nameplates.
- header(stylePane,'Style','Choose a color theme for the addon interface',true)
- section(stylePane,'INTERFACE COLOR PRESETS',-207)
- local styleEntries={
-  {'ember','EMBER ORANGE','Classic charcoal with warm orange accents'},
-  {'glacier','GLACIER BLUE','Cool blue highlights and deep navy panels'},
-  {'emerald','EMERALD','Dark forest panels with jade highlights'},
-  {'amethyst','AMETHYST','Violet highlights and plum-colored panels'},
-  {'graphite','GRAPHITE','Neutral monochrome white and grey'},
- }
- local styleCards={}
- local function applyUISkin()
-  local skin=currentUISkin()
-  -- One preset selection updates both NL images instantly, without /reload.
-  if _G.ShaaenFCTLogoAssets then
-   _G.ShaaenFCTLogoAssets:Apply(emblemImage,db.uiColorStyle,'header')
-  end
-  if type(_G.ShaaenFCTRefreshMinimapLogo)=='function' then
-   _G.ShaaenFCTRefreshMinimapLogo(db.uiColorStyle)
-  end
-  tintTexture(windowBG,skin.window,.99)
-  tintTexture(sidebar,skin.sidebar,.95)
-  for _,tx in ipairs(uiAccentTextures) do tintTexture(tx,skin.accent) end
-  for _,fs in ipairs(uiAccentTexts) do fs:SetTextColor(skin.soft[1],skin.soft[2],skin.soft[3]) end
-  for _,b in ipairs(uiButtons) do
-   tintTexture(b._skinBackground,b._skinAccent and skin.sidebar or skin.button)
-   tintTexture(b._skinStripe,b._skinAccent and skin.accent or {.29,.34,.39})
-   tintTexture(b._skinHover,skin.hover)
-  end
-  -- The FRAME sub-tabs use the same live palette as Settings > Style.
-  if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.SetUISkin then
-   _G.ShaaenFCTFrameManager:SetUISkin(skin)
-  end
-  markTabs()
-  if animationPreview and animationPreview.ApplyTheme then animationPreview:ApplyTheme() end
+ -- APPEARANCE: three independently previewed window skins.
+ -- Retain uiColorStyle in SavedVariables for the existing NL logo assets.
+ header(stylePane,'Appearance','Select your preferred ShaaenFCT interface style',true)
+ section(stylePane,'INTERFACE STYLE PRESETS',-207)
+ local appearance=_G.ShaaenFCTAppearance
+ if appearance and appearance.Build then
+  appearance:Build(stylePane,db,applyUISkin)
+  refreshStyle=function() appearance:Refresh() end
+ else
+  label(stylePane,'Appearance presets could not load; check the addon files.',220,-239,12,1,.65,.35)
  end
- for i,entry in ipairs(styleEntries) do
-  local key,name,description=entry[1],entry[2],entry[3]
-  local y=-239-(i-1)*83
-  local card=button(stylePane,'',220,y,499,72,function()
-   db.uiColorStyle=key
-   applyUISkin()
-   if refreshStyle then refreshStyle() end
-  end)
-  card.caption:ClearAllPoints();card.caption:SetPoint('TOPLEFT',card,'TOPLEFT',18,-14)
-  card.caption:SetJustifyH('LEFT')
-  label(card,description,18,-42,11,.68,.73,.80)
-  local swatch=fixedTexture(card,'TOPRIGHT',-18,-18,30,30,1,.59,.30,1)
-  styleCards[key]={button=card,swatch=swatch,name=name}
- end
- refreshStyle=function()
-  local skin=currentUISkin()
-  for key,entry in pairs(styleCards) do
-   local selected=(db.uiColorStyle==key)
-   local color=UI_COLOR_STYLES[key].accent
-   tintTexture(entry.swatch,color)
-   entry.button.caption:SetText(entry.name)
-   local c=selected and skin.soft or {.87,.90,.94}
-   entry.button.caption:SetTextColor(c[1],c[2],c[3])
-   tintTexture(entry.button.stripe,selected and skin.accent or {.29,.34,.39})
-  end
- end
- label(stylePane,'Color presets affect the addon UI only, not combat numbers.',220,-672,11,.63,.69,.75)
+ label(stylePane,'These presets affect the configuration UI, not combat text.',220,-665,11,.63,.69,.75)
  -- ANIMATION / split controls: motion at left, normal and critical offsets at right.
  header(animation,'Animation styles','Select a style and fine-tune its movement and hit positions')
  local subTabs,subButtons={},{}
@@ -2901,6 +2878,8 @@ engine:SetScript('OnEvent',function(_,event,...)
   if type(db.combatLogEnabled)~='boolean' then db.combatLogEnabled=true end
   if type(db.discordInvite)~='string' then db.discordInvite='' end
   if not UI_COLOR_STYLES[db.uiColorStyle] then db.uiColorStyle='ember' end
+  if db.interfaceStyle~='modern' and db.interfaceStyle~='forever'
+     and db.interfaceStyle~='blizzard' then db.interfaceStyle='modern' end
   if db.settingsSection~='general' and db.settingsSection~='style'
       and db.settingsSection~='fonts' and db.settingsSection~='frame' then db.settingsSection='general' end
   if type(db.windowScale)~='number' or db.windowScale~=db.windowScale then db.windowScale=100 end

@@ -25,7 +25,11 @@ local function interfaceFont(size)
  local path='Fonts\\ARIALN.TTF'
  local cfg=_G.shaaenFCTDB
  if type(cfg)=='table' and type(cfg.uiFont)=='string' then
-  path=manager:FontFor(cfg.uiFont)
+  local face=cfg.uiFont
+  if cfg.interfaceStyle=='blizzard' and face=='Arial Narrow' then
+   face='Friz Quadrata TT'
+  end
+  path=manager:FontFor(face)
  end
  return path,size or 12
 end
