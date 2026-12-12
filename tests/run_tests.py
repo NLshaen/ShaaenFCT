@@ -39,7 +39,7 @@ for path in sorted(root.rglob('*.lua')):
 print('Syntax PASS')
 for script in ['test_frame_router.lua','test_frame_styles.lua','test_minimap_toggle.lua','test_profiles.lua','test_profile_save_share_ui.lua','test_frame_motion.lua']:
     check(root / 'tests' / script, run=True)
-for script in ['test_combat_filter.lua', 'test_frame_ui_outline.lua', 'test_damage_zero_guard.lua', 'test_logo_theme.lua']:
+for script in ['test_combat_filter.lua', 'test_frame_ui_outline.lua', 'test_damage_zero_guard.lua', 'test_logo_theme.lua', 'test_appearance_presets.lua']:
     check(root / 'tests' / script, run=True)
 print('Combat Log and FRAME UI outline regression tests PASS')
 print('Mocked tests PASS')
@@ -84,6 +84,12 @@ assert (root/'ShaaenFCT.toc').is_file()
 assert not (root/'shaaenFCT.toc').exists()
 toc=(root/'ShaaenFCT.toc').read_text(encoding='utf-8')
 assert '## SavedVariables: shaaenFCTDB' in toc, 'Keep existing saved profiles intact'
+assert 'AppearancePresets.lua' in toc
+assert "engine:RegisterEvent('PLAYER_REGEN_DISABLED')" in core
+assert "if event=='PLAYER_REGEN_DISABLED' then" in core
+assert "if window and window:IsShown() then window:Hide() end" in core
+assert "appearance:Build(stylePane,db,applyUISkin)" in core
+assert "interfaceStyle='modern'" in core
 assert '## Version: 0.7.50' in toc
 load_order=[line.strip() for line in toc.splitlines() if line.strip() and not line.startswith('#')]
 assert all((root/filename).is_file() for filename in load_order)
