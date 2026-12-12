@@ -2724,7 +2724,15 @@ end
 -- Open from the minimap without depending on the /sfct command wrapper.
 -- At 0% opacity the window is technically shown but completely invisible.
 -- Always provide a recovery path when the player clicks the minimap icon.
+local function canOpenOptions()
+ if InCombatLockdown and InCombatLockdown() then
+  say('Settings are unavailable during combat.')
+  return false
+ end
+ return true
+end
 local function openSettingsCentered()
+ if not canOpenOptions() then return false,'in combat' end
  if not db then return false,'SavedVariables not initialized' end
  local w=createWindow()
  if not w then return false,'Settings window unavailable' end
@@ -2839,6 +2847,15 @@ local function onNameplateRemoved(unit)
   plateGuids[unit]=nil
 end
 engine:SetScript('OnEvent',function(_,event,...)
+ if event=='PLAYER_REGEN_DISABLED' then
+  -- Always hide our movable options and the reload prompt on entering combat.
+  -- This is unconditional; there is deliberately no user-facing toggle.
+  if window and window:IsShown() then window:Hide() end
+  if _G.ShaaenFCTAppearance and _G.ShaaenFCTAppearance.DismissReload then
+   _G.ShaaenFCTAppearance:DismissReload()
+  end
+  return
+ end
  if event=='ADDON_LOADED' then
   local name=...
   if name~=ADDON and name~='ShaaenFCT' and name~='shaaenFCT' then return end
@@ -3051,6 +3068,7 @@ engine:RegisterEvent('ADDON_LOADED')
 engine:RegisterEvent('PLAYER_LOGIN')
 engine:RegisterEvent('PLAYER_ENTERING_WORLD')
 engine:RegisterEvent('PLAYER_REGEN_ENABLED')
+engine:RegisterEvent('PLAYER_REGEN_DISABLED')
 engine:RegisterEvent('NAME_PLATE_UNIT_ADDED')
 engine:RegisterEvent('NAME_PLATE_UNIT_REMOVED')
 local function registerOptional(name)
@@ -3185,8 +3203,8 @@ SlashCmdList.SHAAENFCT=function(msg)
    window:SetScale(1);window:SetAlpha(1)
    if window._scaleSlider then window._scaleSlider:SetValue(100) end
    if window._opacitySlider then window._opacitySlider:SetValue(100) end
-   window:Show()
-  else createWindow():Show() end
+   if canOpenOptions() then window:Show() end
+  else if canOpenOptions() then createWindow():Show() end end
   say('Settings scale and opacity restored to 100%.')
   return
  end
@@ -3195,12 +3213,13 @@ SlashCmdList.SHAAENFCT=function(msg)
   if not ok then say('Unable to open settings: '..tostring(err)) end
   return
  end
- if msg=='open' or msg=='options' then createWindow():Show();return end
+ if msg=='open' or msg=='options' then if canOpenOptions() then createWindow():Show() end;return end
  if msg=='close' then if window then window:Hide() end;return end
   if msg=='off' then db.enabled=false;clearNumbers();clearQueues();
    if db.damageSource=='player' then enableNative() else disableNative() end
    say('disabled');return end
  if msg=='on' then db.enabled=true;setSource(db.damageSource);say('enabled');return end
  local w=createWindow()
- if w:IsShown() then w:Hide() else w:Show() end
+ if w:IsShown() then w:Hide()
+ elseif canOpenOptions() then w:Show() end
 end
