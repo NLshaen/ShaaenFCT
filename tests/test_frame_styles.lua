@@ -35,6 +35,7 @@ function Frame:GetStringHeight()
  if self.kind=='FontString' then return (self.font and self.font[2] or 12)*1.15 end
 end
 function Frame:SetText(value) self.text=value end
+function Frame:SetFormattedText(fmt,...) self.text=string.format(fmt,...) end
 function Frame:GetText() return self.text end
 function Frame:ClearFocus() self.focus=false end
 function Frame:SetTextColor(r,g,b) self.rgb={r,g,b} end
@@ -59,6 +60,7 @@ shaaenFCTMedia={
  List=function()return {'Arial Narrow','TESTFONT'} end,
 }
 local base='./'
+assert(loadfile(base..'DamageZeroGuard.lua'))('ShaaenFCT')
 for _,name in ipairs({'FrameManager.lua','FrameMotion.lua','FrameUITheme.lua','FrameColorPicker.lua','FrameStyles.lua','FramePreview.lua','FrameGlobal.lua'}) do
  assert(loadfile(base..name))('ShaaenFCT')
 end
@@ -95,31 +97,41 @@ db.frameAnchors.damageReceived.style.borderEnabled=true
 mgr:Refresh()
 assert(received._background.alpha==0 and received._border[1].alpha==0,
        'live damage anchor showed a panel instead of text only')
--- A secret-value stand-in throws on concatenation/stringification/comparison.
--- The actual amount must reach FontString:SetText unchanged, next to a '-' FS.
+-- Model the secure Blizzard string helpers: an unreadable zero hides the
+-- whole line, including '-' and 'HP'. No Lua amount comparison is permitted.
 local protectedAmount=setmetatable({}, {
- __tostring=function() error('protected combat amount converted') end,
- __concat=function() error('protected combat amount concatenated') end,
- __lt=function() error('protected combat amount compared') end,
+ __tostring=function()error('secret amount converted')end,
+ __concat=function()error('secret amount concatenated')end,
+ __lt=function()error('secret amount compared')end,
 })
-assert(mgr:ShowText('damageReceived',protectedAmount,false))
-local numeric,minus,hp
-for _,widget in ipairs(all) do
- if widget.kind=='FontString' and widget.parent==received then
-  if rawequal(widget.text,protectedAmount) then numeric=widget end
-  if widget.text=='-' then minus=widget end
-  if widget.text=='HP' then hp=widget end
- end
+local protectedZero=setmetatable({}, {
+ __tostring=function()error('secret zero converted')end,
+ __concat=function()error('secret zero concatenated')end,
+})
+function issecretvalue(value)
+ return rawequal(value,protectedAmount) or rawequal(value,protectedZero)
 end
-assert(numeric and numeric.shown and minus and minus.shown and hp and hp.shown,
- 'protected damage needs numeric value plus separate - and HP labels')
-assert(minus.point and minus.point[1]=='RIGHT' and minus.point[2]==numeric
-       and minus.point[3]=='LEFT', 'minus must follow the animated number')
-assert(hp.point and hp.point[1]=='LEFT' and hp.point[2]==numeric
-       and hp.point[3]=='RIGHT' and hp.point[4]==5,
-       'HP must follow numeric FontString without concatenating secrets')
-assert(hp.rgb[1]==minus.rgb[1] and hp.alpha==minus.alpha,
-       'HP and minus should inherit the damage style')
+C_StringUtil={
+ TruncateWhenZero=function(v)return v end,
+ WrapString=function(v,prefix,suffix)
+  if rawequal(v,protectedZero) then return '' end
+  assert(rawequal(v,protectedAmount))
+  return prefix..'<secret>'..suffix
+ end,
+}
+assert(mgr:ShowText('damageReceived',protectedAmount,false))
+local numeric
+for _,widget in ipairs(all) do
+ if widget.kind=='FontString' and widget.parent==received and widget.text=='-<secret> HP' then numeric=widget end
+end
+assert(numeric and numeric.shown, 'secret damage must render as one conditional -amount HP line')
+assert(mgr:ShowText('damageReceived',protectedZero,false))
+local blank=false
+for _,widget in ipairs(all) do
+ if widget.kind=='FontString' and widget.parent==received and widget.text=='' then blank=true end
+end
+assert(blank,'secret 0 must hide the entire line')
+assert(not mgr:ShowText('damageReceived',0,false),'readable 0 must not show')
 assert(received.shown and received._background.alpha==0 and received._border[1].alpha==0,
        'text rendering made the frame skin visible')
 mgr:SetEditMode(true)
@@ -186,30 +198,45 @@ end
 assert(receivedFont and receivedFont.font[2]==33 and receivedFont.font[3]=='OUTLINE',
        'shared Settings > Fonts change did not reach the healing frame')
 assert(mgr:ShowText('damageReceived',123,false))
-local sharedMinus
+local sharedLine
 for _,widget in ipairs(all) do
- if widget.kind=='FontString' and widget.text=='-' and widget.shown then sharedMinus=widget end
+ if widget.kind=='FontString' and widget.text=='-123 HP' and widget.shown then sharedLine=widget end
 end
-assert(sharedMinus and sharedMinus.font[2]==33 and sharedMinus.font[3]=='OUTLINE',
-       'minus sign did not inherit Settings > Fonts')
-assert(hp.font[2]==33 and hp.font[3]=='OUTLINE',
-       'HP suffix did not inherit Settings > Fonts')
-assert(mgr:ShowText('damageReceived',9840,true), 'critical damage must render')
-local criticalValue,criticalHP
+assert(sharedLine and sharedLine.font[2]==33 and sharedLine.font[3]=='OUTLINE',
+       'complete incoming text must inherit Settings > Fonts')
+assert(mgr:ShowText('damageReceived',9840,true),'critical damage must render')
+local criticalLine
 for _,widget in ipairs(all) do
- if widget.kind=='FontString' and widget.parent==received then
-  if widget.text==9840 then criticalValue=widget end
-  if widget.text=='HP' and widget.point and widget.point[2]==criticalValue then criticalHP=widget end
- end
+ if widget.kind=='FontString' and widget.parent==received and widget.text=='-9840 HP' then criticalLine=widget end
 end
--- Resolve the suffix after the numeric label, independent of creation order.
-for _,widget in ipairs(all) do
- if widget.kind=='FontString' and widget.parent==received and widget.text=='HP' and
-    widget.point and widget.point[2]==criticalValue then criticalHP=widget end
-end
-assert(criticalValue and criticalHP and criticalHP.font[2]==56,
- 'critical HP suffix must inherit critical font scaling')
+assert(criticalLine and criticalLine.font[2]==56,
+ 'critical incoming damage must inherit critical font scaling')
 
+-- Each of the five channels may override outline independently. Unchanged
+-- channels continue to inherit Settings > Fonts (legacy save compatibility).
+assert(mgr:OutlineEnabled('damageDeal') and mgr:OutlineEnabled('extra'))
+assert(db.frameAnchors.damageDeal.style.fontOutline==nil,
+       'obsolete style.outline must not override global font settings')
+db.frameAnchors.damageDeal.style.fontOutline=false
+mgr:Refresh()
+assert(not mgr:OutlineEnabled('damageDeal') and mgr:OutlineEnabled('healingReceived'))
+assert(mgr:ShowText('damageDeal',4567,false))
+local dealOutline,healOutline
+for _,widget in ipairs(all) do
+ if widget.kind=='FontString' and widget.text==4567 then dealOutline=widget.font[3] end
+end
+assert(dealOutline=='','damageDeal outline OFF must affect gameplay text')
+assert(mgr:StyleCombatText(healing,'healingReceived',false,1))
+assert(healing.font[3]=='OUTLINE','another channel should remain outlined')
+db.frameAnchors.extra.style.fontOutline=false
+assert(not mgr:OutlineEnabled('extra') and mgr:OutlineEnabled('ability'),
+       'EXTRA outline OFF must not disable Ability outline')
+db.outline=false
+assert(not mgr:OutlineEnabled('ability'),'untouched frame should inherit new global OFF')
+db.frameAnchors.healingReceived.style.fontOutline=true
+assert(mgr:OutlineEnabled('healingReceived'), 'per-frame ON must override global OFF')
+db.outline=true
+mgr:Refresh()
 mgr:CopyStyleToAll('damageDeal')
 assert(db.frameAnchors.healingReceived.style.font==nil)
 assert(db.frameAnchors.healingReceived.style.width==245)
@@ -594,8 +621,8 @@ assert(db.frameAnchors.healingReceived.animationPreset=='pow', 'FRAME animation 
 for _,widget in ipairs(all) do
  if widget.scripts and widget.scripts.OnUpdate then widget.scripts.OnUpdate(widget,1.20) end
 end
-assert(minus.shown==false and hp.shown==false,
- 'minus and HP suffix must be recycled after animation')
+assert(numeric.shown==false and criticalLine.shown==false,
+ 'conditional incoming damage lines must be recycled after animation')
 -- Other frames must not gain the HP suffix.
 assert(mgr:ShowText('healingReceived','+987',false))
 local healNumber
@@ -674,24 +701,40 @@ for _,w in ipairs(all) do
 end
 assert(anchorSwitch and anchorSwitch._frameToggleSkin,
        'ANCHORS enable/disable switches must have real slider chrome')
--- EXTRA STYLE provides independently switchable XP, Money and Reputation.
+-- EXTRA STYLE provides independent XP, Money, Reputation and Combat state switches.
 frameSubtab('STYLE')
 mgr:Select('extra')
 local extraStyle=db.frameAnchors.extra.style
 assert(extraStyle.viewXPText==true and extraStyle.viewMoneyText==true
-       and extraStyle.viewReputationText==true,
+       and extraStyle.viewReputationText==true and extraStyle.viewCombatText==true,
        'existing installations must enable all EXTRA sources by default')
 assert(scroll.range()>=95,'Extra toggles must be reachable in the scroll area')
 local found={}
 for _,w in ipairs(all) do
  if w.kind=='Button' and rawget(w,'_frameToggleSkin') and rawget(w,'_text') then
-  for _,key in ipairs({'VIEW XP TEXT','VIEW MONEY TEXT','VIEW REPUTATION TEXT'}) do
+  for _,key in ipairs({'VIEW XP TEXT','VIEW MONEY TEXT','VIEW REPUTATION TEXT','VIEW COMBAT STATE','Font outline'}) do
    if w._text.text==key then found[key]=w end
   end
  end
 end
-assert(found['VIEW XP TEXT'] and found['VIEW MONEY TEXT'] and found['VIEW REPUTATION TEXT'],
+assert(found['VIEW XP TEXT'] and found['VIEW MONEY TEXT'] and found['VIEW REPUTATION TEXT'] and found['VIEW COMBAT STATE'] and found['Font outline'],
        'EXTRA toggle rows missing')
+local combatButton=found['VIEW COMBAT STATE']
+assert(combatButton._frameToggleSkin.state.text=='ON' and combatButton.shown)
+combatButton.scripts.OnClick(combatButton)
+assert(extraStyle.viewCombatText==false and combatButton._frameToggleSkin.state.text=='OFF')
+combatButton.scripts.OnClick(combatButton)
+assert(extraStyle.viewCombatText==true and combatButton._frameToggleSkin.state.text=='ON')
+local frameOutlineButton=found['Font outline']
+-- Previous tests disabled EXTRA's outline. UI switch must display the active
+-- state and change only this channel, not the global Fonts checkbox.
+assert(frameOutlineButton._frameToggleSkin.state.text=='OFF')
+frameOutlineButton.scripts.OnClick(frameOutlineButton)
+assert(extraStyle.fontOutline==true and frameOutlineButton._frameToggleSkin.state.text=='ON')
+assert(db.outline==false and db.frameAnchors.ability.style.fontOutline==nil,
+       'EXTRA outline button should not change global or other frame settings')
+frameOutlineButton.scripts.OnClick(frameOutlineButton)
+assert(extraStyle.fontOutline==false and frameOutlineButton._frameToggleSkin.state.text=='OFF')
 local xp=found['VIEW XP TEXT']
 assert(xp._frameToggleSkin.state.text=='ON' and xp.shown,
        'EXTRA XP switch ON presentation missing')
@@ -703,4 +746,4 @@ xp.scripts.OnClick(xp)
 assert(extraStyle.viewXPText==true)
 mgr:Select('damageDeal')
 assert(xp.shown==false,'EXTRA-only switches leaked into another frame style')
-print('PASS: secret-safe incoming damage minus/HP, critical font, previews and EXTRA controls')
+print('PASS: secret-safe conditional incoming -amount HP, critical font, previews and EXTRA controls')

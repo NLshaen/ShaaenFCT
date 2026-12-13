@@ -258,5 +258,33 @@ assert(ShaaenFCTAbilityProcPreview() and outputs[#outputs].value=='PROC PREVIEW'
        'Ability preview did not use the same emission route')
 db.frameAnchors.ability.enabled=false
 assert(not ShaaenFCTAbilityProcPreview(),'disabled Ability channel should reject preview')
+-- EXTRA combat transitions are literal, safe player-state events. They must
+-- remain independent of the selected damage source and of other Extra filters.
+assert(router.events.PLAYER_REGEN_DISABLED and router.events.PLAYER_REGEN_ENABLED)
+local stateCount=#outputs
+db.frameAnchors.extra.enabled=true
+db.enabled=true
+local style=db.frameAnchors.extra.style
+assert(style.viewCombatText==true and fm:IsExtraVisible('combat'))
+fire('PLAYER_REGEN_DISABLED')
+assert(#outputs==stateCount+1 and outputs[#outputs].id=='extra'
+       and outputs[#outputs].value=='+combat', 'missing +combat on combat entry')
+fire('PLAYER_REGEN_ENABLED')
+assert(#outputs==stateCount+2 and outputs[#outputs].value=='-combat',
+       'missing -combat after combat')
+style.viewCombatText=false
+fire('PLAYER_REGEN_DISABLED');fire('PLAYER_REGEN_ENABLED')
+assert(#outputs==stateCount+2,'disabled combat state should not render')
+assert(fm:IsExtraVisible('money') and fm:IsExtraVisible('xp')==false,
+       'combat toggle must not modify other EXTRA switches')
+style.viewCombatText=true
+db.frameAnchors.extra.enabled=false
+fire('PLAYER_REGEN_DISABLED')
+assert(#outputs==stateCount+2,'disabled EXTRA anchor displayed combat state')
+db.frameAnchors.extra.enabled=true
+db.enabled=false
+fire('PLAYER_REGEN_ENABLED')
+assert(#outputs==stateCount+2,'globally disabled addon displayed combat state')
+print('PASS EXTRA: +combat/-combat on entry/exit, independent enable and combat toggle')
 print('PASS ability proc pathways: source independence, native fallback, glow hooks, public overlay scans, dedup and secrets')
 print('PASS frame router: native proc events, dedup, reputation, money, protected event type/spell/wallet and EXTRA switches')

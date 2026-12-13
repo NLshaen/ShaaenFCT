@@ -1,11 +1,10 @@
-SHAAEN FCT - LOCAL FONTS
+ShaaenFCT - Custom Fonts
+========================
 
-1. Copy your licensed TTF or OTF file into this Fonts folder.
-2. Edit CustomFonts.lua and uncomment/add an entry to localFonts:
-      {'My Font', 'MyFont.ttf'},
-3. Save the file and use /reload in WoW.
-4. Open /sfct > Typography and select the font.
+1. Place a licensed .ttf or .otf font file inside this Fonts folder.
+2. Edit Fonts/CustomFonts.lua to register a readable name and the exact
+   Interface\\AddOns\\ShaaenFCT\\Fonts\\YourFont.ttf path.
+3. Reload the UI with /reload and select the font in Settings > Fonts.
 
-No third-party font binaries are bundled. You are responsible for using licensed fonts.
-If the full LibSharedMedia-3.0 is installed, custom font names are also registered there.
-This addon includes a fallback font-only media adapter for installations without LibSharedMedia.
+The distribution does not contain third-party copyrighted font binaries.
+Always ensure that the font's license permits game addon use.

@@ -1,10 +1,68 @@
-# v0.7.50 release highlights
+# ShaaenFCT v0.7.51 — Appearance and combat-aware closing
 
-- Added the new metallic NL logo, including live Ember, Glacier, Emerald, Amethyst and Graphite variants for both window header and minimap.
-- Suppressed readable `0`/`0.0` placeholder damage events (Heroic Strike, Raptor Strike) without examining protected damage values.
-- Repaired the Ability frame proc source routing, including Blizzard `SPELL_ACTIVE`, available overlay/glow indications, and safe fallback handling when a name is protected.
-- Added `HP` to normal/critical Damage Received numbers and their live previews, without concatenating secret values.
-- Continued support for all settings, profiles and installed WoW Forever (16001) builds; test event delivery in-game.
+Settings > Style is displayed as **Appearance**, keeping the historical `style`
+setting key for compatibility. The Appearance pane contains three live look
+cards, each with a packaged preview image and an `APPLY` or `IN USE` button:
+
+| Preset | Window appearance | Default |
+| --- | --- | --- |
+| Modern | Original charcoal panels with the player's accent | Yes |
+| WoW Forever | Actual client metal window atlas, segmented border, and bronze controls | No |
+| Classic Blizzard | Stock Blizzard dialog backgrounds, borders, and panel-button art | No |
+
+Applying a style updates the configuration window immediately (including FRAME
+controls). The separate Ember/Glacier/Emerald/Amethyst/Graphite accents continue
+to drive labels, active control highlights and both NL logo variants. The style
+does not reskin Blizzard's own unit frames, combat numbers or the game world.
+
+On `PLAYER_REGEN_DISABLED` the configuration frame automatically closes
+without any optional toggle. Its existing OnHide cleanup exits anchor-edit mode,
+while combat text continues running. Older saved preferences that disabled the
+behavior are ignored.
+
+Preview artwork is distributed as own 32-bit uncompressed TGA textures, not
+an external download. The implementation uses EllesmereUI's three style-card
+model as a layout reference; art and code are independent:
+https://github.com/EllesmereGaming/EllesmereUI/blob/main/EllesmereUI_StyleCards.lua
+
+Included in v0.7.51. In-game verification still required. Offline Lua tests
+verify application state, preview texture paths, scroll/resizing, protected
+presets on profile import and combat-close behavior.
+
+---
+
+# Local 0.7.50 fix — hidden zeros and on-next-swing double hits (NO PUSH)
+
+The addon now uses the same class of secure-string handling demonstrated by
+BattleText Forever (`Display.lua`): `C_StringUtil.TruncateWhenZero` wrapped in
+`C_StringUtil.WrapString` and sent to a FontString with `SetFormattedText`.
+Opaque combat values are NEVER parsed, stringified, compared or converted in Lua.
+The client may blank the complete line if the hidden amount is zero. When
+those secure string APIs are missing, the addon keeps best-effort native
+FontString rendering rather than dropping all protected damage.
+
+Outgoing damage (both Coverage and All Damage modes) uses the formatter.
+Incoming `Damage Received` now writes the whole `-amount HP` as ONE conditional
+line, instead of leaving independent sign and HP labels visible for a secret
+zero. Readable zeros continue to be discarded before rendering.
+
+`NextSwingParts.lua` recognizes player casts of Maul (6807), Heroic Strike
+(78), Cleave (845), and Raptor Strike (2973), including localized/ranked names.
+When one physical UNIT_COMBAT hit follows such a cast on the matching target,
+the addon holds it for 0.3 seconds. A second such hit in that window replaces
+the first. With just one hit, the first is released instead of being lost.
+Coverage's pending first part cannot consume the personal combat-log credit
+during the wait. Recycled nameplates discard any held part.
+`/sfct zero status` reports whether secure formatting is available and the
+number of paired vs released events. No unrelated spells are suppressed.
+
+This matches the **two independent ideas** used in BattleText Forever:
+`Parse.lua` readable-zero miss treatment, `Display.lua` secret-zero native
+formatting, and `Attribution.lua` 0.3-second next-swing part pairing.
+Source: https://github.com/severd8/battletextforever/
+Tests are simulated (including protected values), not real combat evidence.
+
+---
 
 # v0.7.49 local fix — Damage Received HP suffix (NO PUSH)
 
@@ -190,7 +248,7 @@ Future commits add native FCT fixes, frame controls and a combat-log filter. Thi
 Open `/sfct` > Settings > FRAME. Three internal panels are available:
 
 - **ANCHORS**: toggle each of the five channels, lock/unlock drag, adjust X/Y and scale, or reset positions.
-- **STYLE**: select Damage Deal, Healing Received, Damage Received, Ability or Extra, then set its own animation preset, opacity (30–100%), anchor width and height, preview background and text color palettes. Fonts, font size and outline come from Settings > Fonts. The sample updates when a value changes. Use **PREVIEW CURRENT** to produce a sample in its on-screen anchor.
+- **STYLE**: select Damage Deal, Healing Received, Damage Received, Ability or Extra, then set its own animation preset, opacity (30–100%), anchor width and height, preview background and text color palettes. Font faces and sizes come from Settings > Fonts; each frame has its own Font Outline ON/OFF switch (initially inheriting the global outline). The sample updates when a value changes. Use **PREVIEW CURRENT** to produce a sample in its on-screen anchor.
 - **GLOBAL**: copy the currently selected visual style to all five frames, restore all frame appearance defaults, trigger sample text on all frames, and lock or unlock the frames together. Neither copying nor resetting the visual styles overwrites saved frame positions.
 
 All settings persist in `shaaenFCTDB.frameAnchors.<channel>.style`. Existing installations gain the new defaults without losing X/Y or enable values. Fonts must exist in Blizzard or an installed font-media package; no third-party font files are included.
@@ -223,7 +281,7 @@ In `/sfct` > **Settings > FRAME > ANCHORS**, enable the relevant channel and unl
 | **Healing Received** | `UNIT_COMBAT` healing on the player | Healing Received movable anchor; unchanged fallback to the existing player frame when disabled. |
 | **Damage Received** | `UNIT_COMBAT` WOUND / DAMAGE on player | Damage Received movable anchor. Unlike the outgoing channel, values are not attributed to nameplate targets. |
 | **Ability** | `COMBAT_TEXT_UPDATE` `SPELL_ACTIVE` plus compatible spell activation overlays | Ability movable anchor, with no class-specific spell blacklist. The addon does not confuse DODGE/PARRY with ability procs. |
-| **Extra** | `PLAYER_XP_UPDATE`, `CHAT_MSG_COMBAT_FACTION_CHANGE`, `PLAYER_MONEY` (localized fallback `CHAT_MSG_MONEY`) | Extra movable anchor. Positive XP is calculated from the XP bar, reputation uses the client's localized message, and money shows gold/silver/copper net change. |
+| **Extra** | `PLAYER_XP_UPDATE`, `CHAT_MSG_COMBAT_FACTION_CHANGE`, `PLAYER_MONEY` (localized fallback `CHAT_MSG_MONEY`), `PLAYER_REGEN_DISABLED` / `PLAYER_REGEN_ENABLED` | Extra movable anchor. Positive XP is calculated from the XP bar, reputation uses the client's localized message, and money shows gold/silver/copper net change. Combat transitions show `+combat` and `-combat` with an independent View Combat State switch. |
 
 The game client must actually emit an activation event for a proc; not every talent or proc on every WoW Forever build does so. Blizzard's combat data/secret-value restrictions still apply. The addon does not parse protected damage values, fabricate attribution, query unsupported APIs, or show a proc merely because a spell became usable. Money notifications show both gains (+) and spending (-) and avoid duplicate chat/total-money displays.
 
@@ -453,3 +511,21 @@ editor switch. No GitHub push, tag or release.
 - The three choices persist in SavedVariables and travel with exported/imported profiles. Their controls live inside FRAME's scrollable options area, safely above the fixed Reload UI and Close bar.
 - WoW Forever may keep some native texts outside addon control. These switches filter ShaaenFCT's own output; they do not claim to disable every possible Blizzard-origin text.
 - Mocked Lua regression tests and ZIP integrity checks are included. No GitHub push, tag, or release.
+
+## Per-preset random Spread sliders (local 0.7.50, no push)
+
+Settings > Animation > Arc / Popup / Float / Bounce / POW each provide an
+independent 0–100% **Spread** slider. The value is 75% by default and
+influences the nameplate and FRAME combat-text spawn spacing and trajectory
+jitter when that motion preset is in use. Overkill keeps its centered initial
+position and applies only the selected preset's subtle motion jitter.
+
+The settings are stored as `arcSpread`, `popupSpread`, `floatSpread`,
+`bounceSpread`, and `powSpread`. Legacy `randomSpread` values migrate into
+each newly created setting. Saved/shared profiles carry all five percentages;
+older profile exports use their `randomSpread` value as a fallback. The
+**Reset This Style** button resets only the currently visible style.
+
+`/sfct spread <0-100>` adjusts the active animation; `/sfct spread pow 50`
+adjusts the named preset. The slider and preview update from these stored
+values. All client-sensitive combat amounts remain untouched.

@@ -14,7 +14,7 @@ local definitions = {
 }
 local root, config, editing, guidesVisible, selected = {}, nil, false, true, 'damageDeal'
 local refresh, rows = nil, {}
-local animations, textPool, signPool, suffixPool = {}, {}, {}, {}
+local animations, textPool = {}, {}
 -- Core.lua also animates healing directly inside a movable channel anchor.
 -- Keep the anchor visible until Core has finished its own animation.
 local externalUntil = {}
@@ -34,6 +34,7 @@ local function defaultStyle(item)
   viewXPText=item.key=='extra' and true or nil,
   viewMoneyText=item.key=='extra' and true or nil,
   viewReputationText=item.key=='extra' and true or nil,
+  viewCombatText=item.key=='extra' and true or nil,
  }
 end
 for _,item in ipairs(definitions) do
@@ -79,7 +80,7 @@ end
 -- Shared Settings > Fonts values apply to every FRAME text channel.
 -- Critical text uses the same critical font and critical scale as Core.lua.
 -- This code only processes configuration values, never protected combat amounts.
-function manager:CombatTypography(critical,motionScale)
+function manager:CombatTypography(critical,motionScale,id)
  local cfg=config or {}
  local selected=critical and cfg.critFont or cfg.font
  if type(selected)~='string' or selected=='' then selected='Arial Narrow' end
@@ -88,10 +89,20 @@ function manager:CombatTypography(critical,motionScale)
  local multiplier=type(motionScale)=='number' and motionScale or 1
  local scale=critical and critScale or 1
  local size=math.max(5,math.floor(base*scale*multiplier+.5))
- return self:FontFor(selected),size,cfg.outline~=false and 'OUTLINE' or ''
+ local outline=cfg.outline~=false
+ local channel=id and self:Setting(id)
+ if channel and type(channel.style)=='table'
+    and type(channel.style.fontOutline)=='boolean' then
+  outline=channel.style.fontOutline
+ end
+ return self:FontFor(selected),size,outline and 'OUTLINE' or ''
 end
-function manager:ApplyCombatFont(fs,critical,motionScale)
- local path,size,outline=self:CombatTypography(critical,motionScale)
+function manager:OutlineEnabled(id)
+ local _,_,outline=self:CombatTypography(false,nil,id)
+ return outline=='OUTLINE'
+end
+function manager:ApplyCombatFont(fs,critical,motionScale,id)
+ local path,size,outline=self:CombatTypography(critical,motionScale,id)
  local ok,result=pcall(fs.SetFont,fs,path,size,outline)
  if not ok or result==false then
   pcall(fs.SetFont,fs,'Fonts\\ARIALN.TTF',size,outline)
@@ -157,7 +168,12 @@ function manager:Configure(db)
   local priorTextColor=type(style.textColor)=='table' and copyColor(style.textColor) or nil
   -- Typography belongs exclusively to Settings > Fonts. Discard obsolete
   -- per-frame saved values so they cannot silently override global changes.
-  style.font=nil;style.fontSize=nil;style.outline=nil
+  -- Legacy font choices stay global; a per-frame outline override is optional.
+  style.font=nil;style.fontSize=nil
+  -- Old style.outline was intentionally ignored (shared Fonts); do not
+  -- revive that obsolete field as an override during migration.
+  style.outline=nil
+  if type(style.fontOutline)~='boolean' then style.fontOutline=nil end
   style.opacity=limit(style.opacity,.30,1,template.opacity)
   style.width=limit(style.width,100,460,template.width)
   style.height=limit(style.height,28,180,template.height)
@@ -199,7 +215,7 @@ function manager:Configure(db)
   end
   -- EXTRA is the only channel that accepts independent XP/Money/Reputation
   -- visibility switches. Unset/legacy values stay ON for compatibility.
-  for _,key in ipairs({'viewXPText','viewMoneyText','viewReputationText'}) do
+  for _,key in ipairs({'viewXPText','viewMoneyText','viewReputationText','viewCombatText'}) do
    if item.key=='extra' then
     if type(style[key])~='boolean' then style[key]=true end
    else style[key]=nil end
@@ -224,6 +240,7 @@ function manager:IsExtraVisible(kind)
  local key=kind=='xp' and 'viewXPText'
        or kind=='money' and 'viewMoneyText'
        or kind=='reputation' and 'viewReputationText'
+       or kind=='combat' and 'viewCombatText'
  return not key or c.style[key]~=false
 end
 function manager:NameplateOffsets()
@@ -237,7 +254,7 @@ function manager:StyleCombatText(fs,id,critical,motionScale)
  local c=self:Setting(id)
  if not c or not c.enabled or not fs then return false end
  local style=c.style
- self:ApplyCombatFont(fs,critical,motionScale)
+ self:ApplyCombatFont(fs,critical,motionScale,id)
  local color=style.textColor
  if id=='damageDeal' then
   color=critical and style.criticalDamageColor or style.normalDamageColor
@@ -333,7 +350,7 @@ function manager:Refresh()
   end
   local labelColor=(item.key=='damageDeal' and st.normalDamageColor) or st.textColor
   f._label:SetTextColor(labelColor[1],labelColor[2],labelColor[3])
-  local path,_,outline=self:CombatTypography(false)
+  local path,_,outline=self:CombatTypography(false,nil,item.key)
   local good=pcall(f._label.SetFont,f._label,path,12,outline)
   if not good then f._label:SetFont('Fonts\\ARIALN.TTF',12,outline) end
   f._label:SetAlpha(showGuides and st.opacity or 0)
@@ -343,16 +360,16 @@ function manager:Refresh()
    if a.parent==f then
     active=true
     local fs=a.fs
-    self:ApplyCombatFont(fs,a.critical)
+    self:ApplyCombatFont(fs,a.critical,nil,item.key)
     local animatedColor=(item.key=='damageDeal'
        and (a.critical and st.criticalDamageColor or st.normalDamageColor)) or st.textColor
     fs:SetTextColor(animatedColor[1],animatedColor[2],animatedColor[3])
     if a.sign then
-     self:ApplyCombatFont(a.sign,a.critical)
+     self:ApplyCombatFont(a.sign,a.critical,nil,item.key)
      a.sign:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
     end
     if a.suffix then
-     self:ApplyCombatFont(a.suffix,a.critical)
+     self:ApplyCombatFont(a.suffix,a.critical,nil,item.key)
      a.suffix:SetTextColor(st.textColor[1],st.textColor[2],st.textColor[3])
     end
    end
@@ -425,47 +442,42 @@ function manager:ShowText(id,value,critical,preview)
  for _,def in ipairs(definitions) do if def.key==id then item=def;break end end
  if not item then return false end
  local style=self:Setting(id).style
- self:ApplyCombatFont(label,critical)
+ self:ApplyCombatFont(label,critical,nil,id)
  local color=(id=='damageDeal'
     and (critical and style.criticalDamageColor or style.normalDamageColor)) or style.textColor
  label:SetTextColor(color[1],color[2],color[3])
- -- Preserve protected combat numbers exactly as supplied by UNIT_COMBAT.
- -- In particular, do not concatenate, format or compare secret damage values.
- local ok=pcall(label.SetText,label,value)
- if not ok then
-  label:Hide();label:SetParent(UIParent);textPool[#textPool+1]=label
-  return false
- end
- local dx=math.random(-24,24)
- label:SetPoint('CENTER',frame,'CENTER',dx,0)
- label:SetAlpha(style.opacity);label:Show()
- local minus,suffix
- if id=='damageReceived' then
-  -- Use an independent FontString for '-' because WoW Forever may pass a
-  -- secret amount whose string representation is not accessible to Lua.
-  -- Anchoring to the numeric text makes the sign follow the float animation.
-  minus=table.remove(signPool)
-  if not minus then minus=frame:CreateFontString(nil,'OVERLAY') end
-  minus:SetParent(frame);minus:ClearAllPoints()
-  self:ApplyCombatFont(minus,critical)
-  minus:SetText('-')
-  minus:SetTextColor(style.textColor[1],style.textColor[2],style.textColor[3])
-  minus:SetPoint('RIGHT',label,'LEFT',-2,0)
-  minus:SetAlpha(style.opacity);minus:Show()
-  -- HP is a separate FontString, as the amount can be secret/protected in
-  -- WoW Forever. Never format or concatenate the incoming combat value.
-  suffix=table.remove(suffixPool)
-  if not suffix then suffix=frame:CreateFontString(nil,'OVERLAY') end
-  suffix:SetParent(frame);suffix:ClearAllPoints()
-  self:ApplyCombatFont(suffix,critical)
-  suffix:SetText('HP')
-  suffix:SetTextColor(style.textColor[1],style.textColor[2],style.textColor[3])
-  suffix:SetPoint('LEFT',label,'RIGHT',5,0)
-  suffix:SetAlpha(style.opacity);suffix:Show()
- end
- local motion=self.BuildMotion and self:BuildMotion(id,critical)
- animations[#animations+1]={fs=label,sign=minus,suffix=suffix,at=0,parent=frame,x=dx,id=id,critical=critical,
-  motion=motion,duration=motion and motion.duration or 1.15,lastScale=1}
+  -- One secure conditional line, not three separate FontStrings: Blizzard
+  -- hides the *entire* '-N HP' text when a secret WOUND amount is zero.
+  -- This avoids displaying a floating '-' or 'HP' without its number.
+  local ok,visible
+  local guard=_G.ShaaenFCTZeroGuard
+  if guard and (id=='damageReceived' or id=='damageDeal') then
+   ok,visible=guard:WriteDamage(label,value,id=='damageReceived' and '-' or '',
+      id=='damageReceived' and ' HP' or '')
+  else
+   ok=pcall(label.SetText,label,value);visible=ok
+  end
+  if not ok or not visible then
+   label:Hide();label:SetParent(UIParent);textPool[#textPool+1]=label
+   return false
+  end
+  local motion=self.BuildMotion and self:BuildMotion(id,critical)
+  local lifetime=motion and motion.duration or 1.15
+  local _,size=self:CombatTypography(critical,nil,id)
+  local scatter=_G.ShaaenFCTMotionScatter
+  local preset=motion and motion.mode or (self.AnimationPreset and self:AnimationPreset(id)) or 'arc'
+  local intensity=scatter and scatter:Intensity(config,preset) or 0
+  local spread=scatter and scatter:Reserve(frame,size,lifetime,intensity)
+  -- Zero Spread means no random offset, including on independent FRAME anchors.
+  local dx,dy=0,0
+  if spread then dx,dy=spread.x,spread.y end
+  -- Start at the same origin as MotionAt(p=0); do not jump on the next tick.
+  local sx,sy=0,motion and motion.start or 0
+  if motion and self.MotionAt then sx,sy=self:MotionAt(motion,0) end
+  label:SetPoint('CENTER',frame,'CENTER',dx+sx,dy+sy)
+  label:SetAlpha(style.opacity);label:Show()
+  animations[#animations+1]={fs=label,at=0,parent=frame,x=dx,y=dy,id=id,critical=critical,
+   scatter=spread,motion=motion,duration=lifetime*(spread and spread.speed or 1),lastScale=1}
  -- Parent anchor must be shown to render its children, but has no visible skin.
  frame:Show()
  return true
@@ -477,34 +489,26 @@ ticker:SetScript('OnUpdate',function(_,elapsed)
   if a.at>=a.duration then
    a.fs:Hide();a.fs:ClearAllPoints();a.fs:SetParent(UIParent)
    textPool[#textPool+1]=a.fs
-   if a.sign then
-    a.sign:Hide();a.sign:ClearAllPoints();a.sign:SetParent(UIParent)
-    signPool[#signPool+1]=a.sign
-   end
-   if a.suffix then
-    a.suffix:Hide();a.suffix:ClearAllPoints();a.suffix:SetParent(UIParent)
-    suffixPool[#suffixPool+1]=a.suffix
-   end
    table.remove(animations,i)
   else
    local p=a.at/a.duration
    local x,y,scale=0,12+68*p,1
    if a.motion and manager.MotionAt then x,y,scale=manager:MotionAt(a.motion,p) end
+   if a.scatter and _G.ShaaenFCTMotionScatter then
+    local sx,sy=_G.ShaaenFCTMotionScatter:Motion(a.scatter,p)
+    x=x+sx;y=y+sy
+   end
    if math.abs((scale or 1)-(a.lastScale or 1))>=.035 then
-    manager:ApplyCombatFont(a.fs,a.critical,scale)
-    if a.sign then manager:ApplyCombatFont(a.sign,a.critical,scale) end
-    if a.suffix then manager:ApplyCombatFont(a.suffix,a.critical,scale) end
+    manager:ApplyCombatFont(a.fs,a.critical,scale,a.id)
     a.lastScale=scale
    end
    a.fs:ClearAllPoints()
-   a.fs:SetPoint('CENTER',a.parent,'CENTER',a.x+x,y)
+   a.fs:SetPoint('CENTER',a.parent,'CENTER',a.x+x,(a.y or 0)+y)
    local c=manager:Setting(a.id)
    local opacity=(c and c.style and c.style.opacity) or 1
    local fade=(a.motion and a.motion.fade or 62)/100
    local alpha=(p<=fade and 1 or math.max(0,(1-p)/math.max(.01,1-fade)))*opacity
    a.fs:SetAlpha(alpha)
-   if a.sign then a.sign:SetAlpha(alpha) end
-   if a.suffix then a.suffix:SetAlpha(alpha) end
   end
  end
  if not editing then
@@ -611,7 +615,7 @@ function manager:BuildOptions(pane)
   local track=bar:CreateTexture(nil,'BACKGROUND')
   track:SetPoint('LEFT',bar,'LEFT');track:SetPoint('RIGHT',bar,'RIGHT')
   track:SetHeight(4)
-  if manager.StyleSlider then manager:StyleSlider(track,true) end
+  if manager.StyleSlider then manager:StyleSlider(track,true,bar) end
   bar:SetScript('OnValueChanged',function(_,value)
    if rows._updating then return end
    local c=manager:Setting(selected)
@@ -744,7 +748,7 @@ function manager:BuildOptions(pane)
   if selected=='extra' then
    -- Extra STYLE has three additional visibility switches below the ordinary
    -- fields. Keep them within the scroll range, away from Reload UI / Close.
-   styleBottom=math.max(styleBottom,815+extraH*.16)
+   styleBottom=math.max(styleBottom,855+extraH*.16)
   end
   local bottomEdge=(mode=='anchors' and 693+extraH*.30)
     or (mode=='style' and styleBottom)

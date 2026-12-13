@@ -25,7 +25,11 @@ local function interfaceFont(size)
  local path='Fonts\\ARIALN.TTF'
  local cfg=_G.shaaenFCTDB
  if type(cfg)=='table' and type(cfg.uiFont)=='string' then
-  path=manager:FontFor(cfg.uiFont)
+  local face=cfg.uiFont
+  if cfg.uiAppearancePreset=='blizzard' and face=='Arial Narrow' then
+   face='Friz Quadrata TT'
+  end
+  path=manager:FontFor(face)
  end
  return path,size or 12
 end
@@ -54,10 +58,23 @@ local function apply(item)
  elseif typ=='surface' then
   tint(item.texture,item.role=='window' and skin.window or skin.sidebar,item.opacity or .96)
   if item.stripe then tint(item.stripe,skin.accent,1) end
+  if _G.ShaaenFCTAppearanceChrome then
+   local db=_G.shaaenFCTDB
+   _G.ShaaenFCTAppearanceChrome:SkinPanelTexture(item.texture,db and db.uiAppearancePreset)
+  end
  elseif typ=='slider' then
-  tint(node,item.accent and skin.accent or { .30,.35,.41 })
+  local color=item.accent and skin.accent or { .30,.35,.41 }
+  tint(node,color)
+  local cfg=_G.shaaenFCTDB
+  if item.slider and _G.ShaaenFCTAppearanceChrome then
+   _G.ShaaenFCTAppearanceChrome:SkinSlider(item.slider,node,cfg and cfg.uiAppearancePreset,color)
+  end
  elseif typ=='fill' then
   tint(node,item.role=='window' and skin.window or skin.sidebar,item.opacity)
+  if _G.ShaaenFCTAppearanceChrome then
+   local db=_G.shaaenFCTDB
+   _G.ShaaenFCTAppearanceChrome:SkinPanelTexture(node,db and db.uiAppearancePreset)
+  end
  elseif typ=='swatch' then
   for _,edge in ipairs(item.edges) do
    tint(edge,skin.accent,1)
@@ -76,11 +93,20 @@ local function apply(item)
   item.state:SetTextColor(enabled and .16 or .96,enabled and .18 or .97,enabled and .22 or .99)
   item.state:ClearAllPoints()
   item.state:SetPoint('CENTER',item.track,'CENTER',enabled and -12 or 12,0)
+  local cfg=_G.shaaenFCTDB
+  if _G.ShaaenFCTAppearanceChrome then
+   _G.ShaaenFCTAppearanceChrome:SkinSwitch(item.track,item.trackBG,item.knob,item.state,
+    cfg and cfg.uiAppearancePreset,enabled,skin)
+  end
  elseif typ=='dropdown' then
   -- Popup surfaces and caret use the same live Settings > Style palette.
   -- Existing popups remain functional; only their visual chrome is themed.
   tint(item.popupBG,skin.sidebar,.99)
   tint(item.rule,skin.accent,1)
+  if _G.ShaaenFCTAppearanceChrome then
+   local db=_G.shaaenFCTDB
+   _G.ShaaenFCTAppearanceChrome:SkinPanelTexture(item.popupBG,db and db.uiAppearancePreset)
+  end
   if item.caret then
    item.caret:SetVertexColor(skin.soft[1],skin.soft[2],skin.soft[3],1)
   end
@@ -90,6 +116,10 @@ local function apply(item)
   tint(item.bg,base,1)
   tint(item.stripe,chosen and skin.accent or { .29,.34,.39 },1)
   tint(item.hover,skin.hover,1)
+  if _G.ShaaenFCTAppearanceChrome then
+   local db=_G.shaaenFCTDB
+   _G.ShaaenFCTAppearanceChrome:SkinFrameButton(node,db and db.uiAppearancePreset)
+  end
   if item.label then
    applyFont(item.label,item.fontSize or 12)
    local c=chosen and skin.soft or colorFor('normal')
@@ -150,8 +180,8 @@ function manager:StyleSwatch(b,selected)
  local item={kind='swatch',node=b,edges=edges,selected=selected}
  controls[#controls+1]=item;apply(item)
 end
-function manager:StyleSlider(track,accent)
- local item={kind='slider',node=track,accent=accent==true}
+function manager:StyleSlider(track,accent,slider)
+ local item={kind='slider',node=track,accent=accent==true,slider=slider}
  controls[#controls+1]=item
  apply(item)
 end

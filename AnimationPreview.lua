@@ -115,7 +115,11 @@ function Preview:Create(parent,getDB,setCombatFont,motionAt,fadeAt,getTheme)
   local fit=math.min(1,35/math.max(1,db.size*(db.critScale or 1)))
   setCombatFont(normal,math.max(8,db.size*fit),db.font)
   setCombatFont(crit,math.max(8,db.size*(db.critScale or 1)*fit),db.critFont)
-  info:SetText('FONT: '..(db.font or 'Arial')..'  /  CRIT: '..(db.critFont or 'Arial')..'  /  '..string.upper(db.animationStyle or 'arc'))
+  local scatter=_G.ShaaenFCTMotionScatter
+  local preset=db.animationStyle or 'arc'
+  local spread=scatter and scatter:Intensity(db,preset) or (db[preset..'Spread'] or db.randomSpread or 75)
+  -- Reflect the configured preset value in the animation panel immediately.
+  info:SetText('FONT: '..(db.font or 'Arial')..'  /  CRIT: '..(db.critFont or 'Arial')..'  /  '..string.upper(preset)..'  /  SPREAD: '..tostring(spread)..'%')
   self._lastScales={}
   if restart then self.elapsed=0 end
  end

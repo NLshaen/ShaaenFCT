@@ -105,15 +105,18 @@ function service:BuildOptions(pane,skin,afterLoad,styleFont)
   local ok,msg=service:Save(key);notice(msg,not ok)
   if ok then selected=key:match('^%s*(.-)%s*$');refresh() end
  end)
- local loadButton=button('LOAD + RELOAD',388,-280,158,function()
+ local loadButton=button('LOAD + /RELOAD',388,-280,158,function()
   local ok,msg=service:Load(selected)
   notice(msg,not ok)
   if not ok then return end
   if afterLoad then afterLoad() end
-  -- Reload recreates every slider, font picker and animation control with
-  -- the loaded values. Combat-blocked loads are refused before changes.
-  if type(ReloadUI)=='function' then ReloadUI()
-  else notice('Loaded. Type /reload to refresh all settings controls.') end
+  -- Let the user run the protected /reload command themselves. Direct
+  -- calls from addon handlers are blocked on WoW Forever.
+  local helper=_G.ShaaenFCTReloadHelper
+  if helper and type(helper.Prepare)=='function' then
+   local _,message=helper:Prepare()
+   notice(message)
+  else notice('Loaded. Type /reload and press ENTER to update settings.') end
  end)
  local deleteButton=button('DELETE PROFILE',556,-280,149,function()
   if not selected then notice('Select a profile first.',true);return end

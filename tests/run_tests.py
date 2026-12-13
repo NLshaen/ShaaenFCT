@@ -37,9 +37,9 @@ def check(path, run=False):
 for path in sorted(root.rglob('*.lua')):
     check(path)
 print('Syntax PASS')
-for script in ['test_frame_router.lua','test_frame_styles.lua','test_minimap_toggle.lua','test_profiles.lua','test_profile_save_share_ui.lua','test_frame_motion.lua']:
+for script in ['test_frame_router.lua','test_frame_styles.lua','test_minimap_toggle.lua','test_profiles.lua','test_profile_animation_spread.lua','test_profile_save_share_ui.lua','test_frame_motion.lua', 'test_motion_scatter.lua', 'test_overkill_center.lua']:
     check(root / 'tests' / script, run=True)
-for script in ['test_combat_filter.lua', 'test_frame_ui_outline.lua', 'test_damage_zero_guard.lua', 'test_logo_theme.lua']:
+for script in ['test_combat_filter.lua', 'test_frame_ui_outline.lua', 'test_damage_zero_guard.lua', 'test_next_swing_parts.lua', 'test_logo_theme.lua', 'test_reload_helper.lua', 'test_reload_footer.lua', 'test_appearance.lua', 'test_appearance_chrome.lua', 'test_appearance_button_sizes.lua', 'test_appearance_native_controls.lua']:
     check(root / 'tests' / script, run=True)
 print('Combat Log and FRAME UI outline regression tests PASS')
 print('Mocked tests PASS')
@@ -56,6 +56,9 @@ style=(root/'FrameStyles.lua').read_text()
 assert "colorSelector('borderColor'" not in style
 assert "button(pane,'PREVIEW CURRENT',232,30" in style
 assert "manager._relayoutStyleOptions=relayout" in style
+assert "{'viewCombatText','VIEW COMBAT STATE'}" in style
+assert "save('fontOutline',not manager:OutlineEnabled(manager:SelectedId()))" in style
+assert "'PLAYER_REGEN_DISABLED'" in (root/'FrameEventRouter.lua').read_text()
 assert "local previewSamples=" in style and "local criticalPreview=" in style
 assert "normalPreview:SetText(samples[1]);criticalPreview:SetText(samples[2])" in style
 assert "pane:SetScript('OnUpdate'" in style
@@ -74,9 +77,9 @@ assert "local gripSurface=resizeGrip:CreateTexture" in core
 frame=(root/'FrameManager.lua').read_text()
 assert "'CHECK FRAME: ON'" in frame and "SetPoint('TOPLEFT',pane,'TOPLEFT',220,-630)" in frame
 assert 'showGuides=editing and guidesVisible' in frame
-assert "suffix:SetText('HP')" in frame
-assert "suffix:SetPoint('LEFT',label,'RIGHT',5,0)" in frame
-assert 'suffixPool[#suffixPool+1]=a.suffix' in frame
+assert "guard:WriteDamage(label,value,id=='damageReceived' and '-' or ''" in frame
+assert "id=='damageReceived' and ' HP' or ''" in frame
+assert 'signPool' not in frame and 'suffixPool' not in frame
 print('PROFILE, resize handle, FRAME guides and Overkill structure PASS')
 
 # Case-sensitive loader and media regression: folder and TOC must have one exact name.
@@ -84,7 +87,7 @@ assert (root/'ShaaenFCT.toc').is_file()
 assert not (root/'shaaenFCT.toc').exists()
 toc=(root/'ShaaenFCT.toc').read_text(encoding='utf-8')
 assert '## SavedVariables: shaaenFCTDB' in toc, 'Keep existing saved profiles intact'
-assert '## Version: 0.7.50' in toc
+assert '## Version: 0.7.51' in toc
 load_order=[line.strip() for line in toc.splitlines() if line.strip() and not line.startswith('#')]
 assert all((root/filename).is_file() for filename in load_order)
 assert 'Interface\\\\AddOns\\\\ShaaenFCT\\\\Textures\\\\NLMinimapEmber' in (root/'Integration.lua').read_text()
@@ -99,6 +102,92 @@ assert 'Interface\\\\AddOns\\\\ShaaenFCT\\\\Fonts\\\\' in (root/'Fonts'/'CustomF
 assert 'Interface\\\\AddOns\\\\shaaenFCT' not in (root/'Integration.lua').read_text()
 assert 'Interface\\\\AddOns\\\\shaaenFCT' not in (root/'Fonts'/'CustomFonts.lua').read_text()
 print('Case-sensitive addon folder, TOC, media and saved-variable compatibility PASS')
+
+# Direct-first native reload matches EllesmereUI_Popups.lua. The footer and
+# Appearance button must call our helper immediately from the click event;
+# profile import is permitted to use the manual chat handoff instead.
+reload=(root/'ReloadHelper.lua').read_text()
+assert "function helper:RequestReload(work)" in reload
+assert "ReloadUI()\n if work then work() end" in reload
+assert "ChatFrame_OpenChat" in reload and "'/reload'" in reload
+import re
+for source in ('Core.lua','ProfilesUI.lua','AppearancePresets.lua'):
+    contents=(root/source).read_text()
+    uncommented='\n'.join(line.split('--',1)[0] for line in contents.splitlines())
+    assert not re.search(r'\bReloadUI\s*\(',uncommented), source
+    assert not re.search(r'\bC_UI\.Reload\s*\(',uncommented), source
+assert 'ReloadHelper.lua' in load_order and load_order.index('ReloadHelper.lua') < load_order.index('AppearancePresets.lua')
+assert "button(w,'RELOAD UI',0,0,130,32,function()" in core
+assert "button(w,'OPEN /RELOAD'" not in core
+assert "_G.ShaaenFCTReloadHelper:RequestReload()" in core
+assert "reloadFooterButton:RegisterForClicks('LeftButtonUp')" in core
+assert "popupAction(self,dialog,'RELOAD UI'" in (root/'AppearancePresets.lua').read_text()
+assert "_G.ShaaenFCTReloadHelper:RequestReload()" in (root/'AppearancePresets.lua').read_text()
+assert 'pcall(ReloadUI)' not in (root/'AppearancePresets.lua').read_text()
+
+# All animation paths share one secret-safe spawn-spacing engine.
+scatter=(root/'MotionScatter.lua').read_text()
+assert 'MotionScatter.lua' in load_order and load_order.index('MotionScatter.lua') < load_order.index('FrameManager.lua')
+assert "scatter:Reserve(plate,baseSize,duration,scatter:Intensity(db,mode))" in core
+assert "scatter:CenterMotion(scatter:Intensity(db,db.overkillAnimationPreset))" in core
+assert "scatter:Reserve(plate,db.size*db.critScale,duration,db.randomSpread)" not in core
+assert "scatter:Reserve(frame,size,lifetime,intensity)" in frame
+assert "scatter:Intensity(config,preset)" in frame
+assert 'local dx,dy=0,0' in frame, '0% Spread should disable Frame position jitter'
+assert "scatter:Motion(hit.scatter,p)" in core and "Motion(a.scatter,p)" in frame
+assert "randomSpread=75" in core and "randomSpread={0,100,1,0}" in core
+assert "msg:match('^spread%s+(%d+)$')" in core
+assert "msg:match('^spread%s+(%a+)%s+(%d+)$')" in core
+assert 'function scatter:Reserve(anchor,fontSize,lifetime,intensity)' in scatter
+assert 'function scatter:CenterMotion(intensity)' in scatter
+assert 'function scatter:Intensity(settings,preset)' in scatter
+for preset in ('arc','popup','float','bounce','pow'):
+    key=preset+'Spread'
+    assert f'{key}=75' in core and f'{key}={{0,100,1,0}}' in core
+    assert f"compactSlider({preset}Pane,'{key}','Spread'" in core
+    assert f"'{key}'" in core, 'reset this style needs Spread in the profile keys'
+assert 'legacySpread' in core
+assert 'SPREAD:' in (root/'AnimationPreview.lua').read_text()
+assert "local isSpread=key:match('Spread$')~=nil" in core
+assert "if math.abs(snapped-n)>.0001 then slider:SetValue(snapped);return end" in core
+assert "db[key]=math.floor(db[key]+.5)" in core
+assert "local width=max(74,size*3.05)*1.25*power" in scatter
+assert "local height=max(37,size*1.55)*1.15*power" in scatter
+
+
+assert "popupAction(self,dialog,'RELOAD UI'" in (root/'AppearancePresets.lua').read_text()
+assert '_G.ShaaenFCTReloadHelper:RequestReload()' in (root/'AppearancePresets.lua').read_text()
+
+# Appearance page is a real, scrollable set of image cards and live presets.
+assert "{'general','GENERAL'},{'style','APPEARANCE'}" in core
+assert "header(stylePane,'Appearance'" in core
+assert "uiAppearancePreset='modern'" in core and "closeSettingsOnCombat=true" in core
+assert 'AppearancePresets.lua' in load_order
+assert load_order.index('AppearancePresets.lua') < load_order.index('Core.lua')
+assert "engine:RegisterEvent('PLAYER_REGEN_DISABLED')" in core
+assert "event=='PLAYER_REGEN_DISABLED'" in core
+assert 'ShaaenFCTAppearancePresets:CloseOnCombat(db,window)' in core
+# Appearance only explains accent color, never a combat-behavior setting.
+appearance=(root/'AppearancePresets.lua').read_text()
+assert 'COMBAT BEHAVIOR' not in appearance and 'Settings close automatically in combat.' not in appearance
+assert 'Accent colors update selected tabs' in appearance
+chrome=(root/'AppearanceChrome.lua').read_text()
+assert 'function chrome:SkinSlider(' in chrome and 'function chrome:SkinSwitch(' in chrome
+assert 'local useFrame=type(native)==' in chrome and 'native~=nil' not in chrome
+assert 'UI-SliderBar-Background' in chrome and 'UI-Panel-Button-Up' in chrome
+assert 'BackdropTemplate' in chrome and 'tile=true,tileSize=8' in chrome
+assert 'foreverButtonFrame(slider,atlas,true)' in chrome
+for name in ('Modern','Forever','Blizzard'):
+    preview=root/'Textures'/f'Appearance{name}.tga'
+    assert preview.exists(), name
+    data=preview.read_bytes()[:18]
+    assert int.from_bytes(data[12:14], 'little')==256 and int.from_bytes(data[14:16], 'little')==128
+    assert data[16]==32, '32-bit WoW-friendly preview art'
+assert 'pendingAppearancePreset' in appearance
+assert 'ActivatePending(db)' in core and 'currentSkin=currentUISkin' in core
+assert 'StaticPopup_Show' not in appearance and 'function appearance:CreateReloadDialog()' in appearance
+assert appearance.count('api.applySkin()') == 1, 'style presets may not apply UI without reload'
+print('Three Appearance images, deferred presets, themed reload popup and combat closure PASS')
 
 # Profile title follows Core.header() like Animation, Help and About.
 profile_ui=(root/'ProfilesUI.lua').read_text()
@@ -158,8 +247,12 @@ print('Responsive panels, native previews, PROFILE, shared UI controls, header v
 # and actual number rendering. Protected combat values remain untouched.
 assert "_G.ShaaenFCTZeroGuard:IsPlaceholder(amount)" in core
 assert core.count("_G.ShaaenFCTZeroGuard:IsPlaceholder(amount)") == 2
-assert 'DamageZeroGuard.lua' in load_order
-assert load_order.index('DamageZeroGuard.lua') < load_order.index('Core.lua')
+assert 'DamageZeroGuard.lua' in load_order and 'NextSwingParts.lua' in load_order
+assert load_order.index('DamageZeroGuard.lua') < load_order.index('FrameManager.lua')
+assert load_order.index('NextSwingParts.lua') < load_order.index('Core.lua')
+assert 'guard:WriteDamage(fs,amount)' in core
+assert 'parts:Route(hit,now,db.damageSource,submitOutgoingUnitHit)' in core
+assert 'hit._nextSwingDropped' in core and 'hit._nextSwingHoldUntil' in core
 print('Heroic Strike / Raptor Strike zero-amount routing checks PASS')
 
 # Ability procs are sourced independently from the damage mode; protected

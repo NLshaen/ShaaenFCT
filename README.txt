@@ -1,3 +1,16 @@
+ShaaenFCT v0.7.51 (WoW Forever release)
+Settings > Appearance: select Modern, WoW Forever or Blizzard with preview cards.
+Five accent colors continue to work independently. Click APPLY to change the
+window look, and IN USE marks the active choice. The settings window closes
+on entering combat by default; toggle this in Appearance to disable it.
+The combat text system is never disabled by this option.
+
+ShaaenFCT v0.7.50 local hidden-zero / next-swing hotfix (NO PUSH)
+- Suppress protected phantom 0 on nameplates via Blizzard conditional string helpers.
+- Keep whole Damage Received '-amount HP' line conditional, no orphaned affixes.
+- Match Heroic Strike / Raptor Strike / Cleave / Maul double-hit parts (0.30s), preserving lone real hits.
+- All Lua and mock regression tests are offline; real WoW Forever gameplay testing remains necessary.
+
 ShaaenFCT v0.7.48 | Blizzard combat-log filter and FRAME typography fix (local, no push)
 ================================================================================
 - Settings > General > CREATE / UPDATE ShaaenFCT COMBAT LOG FILTER now

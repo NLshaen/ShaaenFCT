@@ -9,13 +9,14 @@ local frameFields={x={-1500,1500},y={-1000,1000},scale={.5,2},
  nameplateX={-250,250},nameplateY={-250,250},enabled='boolean',locked='boolean',
  animationPreset='preset',}
 local styleFields={opacity={.3,1},width={100,460},height={28,180},
- backgroundEnabled='boolean',borderEnabled='boolean',
- viewXPText='boolean',viewMoneyText='boolean',viewReputationText='boolean'}
+ backgroundEnabled='boolean',borderEnabled='boolean',fontOutline='boolean',
+ viewXPText='boolean',viewMoneyText='boolean',viewReputationText='boolean',viewCombatText='boolean'}
 local presets={global=true,arc=true,popup=true,float=true,bounce=true,pow=true}
 local directions={left=true,right=true,alternate=true,random=true}
 local vertical={up=true,down=true,alternate=true,random=true}
 local sources={coverage=true,player=true,all=true}
 local themes={ember=true,glacier=true,emerald=true,amethyst=true,graphite=true}
+local appearancePresets={modern=true,forever=true,blizzard=true}
 local animations={arc=true,popup=true,float=true,bounce=true,pow=true}
 local ids={damageDeal=true,healingReceived=true,damageReceived=true,ability=true,extra=true}
 local function scalar(value,kind,field)
@@ -31,13 +32,20 @@ local function scalar(value,kind,field)
  if kind=='number' then
   if type(value)~='number' or value~=value or value==math.huge or value==-math.huge then return nil end
   local bounds=ranges and ranges[field]
-  if bounds then return math.max(bounds[1],math.min(bounds[2],value)) end
+  if bounds then
+   value=math.max(bounds[1],math.min(bounds[2],value))
+   if field=='randomSpread' or field:match('Spread$') then
+    return math.floor(value+.5)
+   end
+   return value
+  end
   if field=='windowScale' then return math.max(75,math.min(120,value)) end
   if field=='windowOpacity' then return math.max(30,math.min(100,value)) end
   return math.max(-100000,math.min(100000,value))
  end
  if kind=='string' and type(value)=='string' and #value<=96 then
   if field=='uiColorStyle' then return themes[value] and value or nil end
+  if field=='uiAppearancePreset' then return appearancePresets[value] and value or nil end
   if field=='animationStyle' or field=='overkillAnimationPreset' then return animations[value] and value or nil end
   if field=='damageSource' then return sources[value] and value or nil end
   if field:find('VerticalDirection',1,true) or field=='verticalDirection' then return vertical[value] and value or nil end
@@ -58,6 +66,10 @@ local function normalize(data)
  for k,default in pairs(defaults) do
   if not excluded[k] then
    local value=scalar(data[k],type(default),k)
+   -- Profiles exported before per-animation Spread had only randomSpread.
+   if value==nil and k:match('Spread$') and k~='randomSpread' then
+    value=scalar(data.randomSpread,'number','randomSpread')
+   end
    if value==nil then value=default end
    out[k]=value
   end
@@ -147,6 +159,7 @@ function profile:Load(name)
  db.frameAnchors=snapshot.frameAnchors
  db.activeProfile=name
  if _G.ShaaenFCTFrameManager then _G.ShaaenFCTFrameManager:Configure(db) end
+ if type(_G.ShaaenFCTRefreshAppearance)=='function' then _G.ShaaenFCTRefreshAppearance() end
  return true,'Loaded profile: '..name
 end
 function profile:Delete(name)

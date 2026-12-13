@@ -87,7 +87,7 @@ function manager:BuildStyleOptions(pane)
   local track=bar:CreateTexture(nil,'BACKGROUND')
   track:SetPoint('LEFT',bar,'LEFT',0,0);track:SetPoint('RIGHT',bar,'RIGHT',0,0)
   track:SetHeight(4);tint(track,{.36,.38,.43})
-  if manager.StyleSlider then manager:StyleSlider(track,true) end
+  if manager.StyleSlider then manager:StyleSlider(track,true,bar) end
   bar:SetThumbTexture('Interface\\Buttons\\UI-SliderBar-Button-Horizontal')
   local readout=caption(pane,'',11,{1,.69,.35})
   readout:SetPoint('TOPLEFT',pane,'TOPLEFT',446,y)
@@ -130,10 +130,20 @@ function manager:BuildStyleOptions(pane)
   presetPopup:Hide()
   if manager.CloseFrameColorPicker then manager:CloseFrameColorPicker(true) end
  end)
- local sharedTitle=caption(pane,'TYPOGRAPHY  /  SETTINGS > FONTS',12,{1,.70,.40})
+ local sharedTitle=caption(pane,'TYPOGRAPHY  /  GLOBAL FONTS',12,{1,.70,.40})
  sharedTitle:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-438)
- local sharedHint=caption(pane,'Fonts and outline: globally shared',11)
- sharedHint:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-457)
+ -- Font face/size remain shared. Font outline may be overridden per anchor.
+ local outlineToggle=button(pane,'Font outline',234,30,function()
+  local st=current()
+  if st then save('fontOutline',not manager:OutlineEnabled(manager:SelectedId())) end
+ end)
+ outlineToggle:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-452)
+ if manager.StyleFrameToggle then
+  manager:StyleFrameToggle(outlineToggle,function()
+   return manager:OutlineEnabled(manager:SelectedId())
+  end,false)
+ end
+ controls.fontOutline=outlineToggle
  numeric('opacity','Opacity',-491,30,100,5,function(v)return tostring(math.floor(v*100+.5))..'%' end,function(v)return v/100 end)
  numeric('width','Width',-532,100,460,5,function(v)return tostring(v)..'px' end)
  numeric('height','Height',-568,28,180,2,function(v)return tostring(v)..'px' end)
@@ -157,6 +167,7 @@ function manager:BuildStyleOptions(pane)
   {'viewXPText','VIEW XP TEXT'},
   {'viewMoneyText','VIEW MONEY TEXT'},
   {'viewReputationText','VIEW REPUTATION TEXT'},
+  {'viewCombatText','VIEW COMBAT STATE'},
  }) do
   local key,title=entry[1],entry[2]
   local y=-690-(i-1)*39
@@ -264,8 +275,9 @@ function manager:BuildStyleOptions(pane)
  local function fitPreviewText(fs,critical,width,height)
   -- Restore the actual configured font *first*. Scaling affects only this
   -- in-window example; gameplay FontStrings keep their full configured size.
-  local _,size=manager:CombatTypography(critical)
-  manager:ApplyCombatFont(fs,critical)
+  local id=manager:SelectedId()
+  local _,size=manager:CombatTypography(critical,nil,id)
+  manager:ApplyCombatFont(fs,critical,nil,id)
   if fs.SetScale then fs:SetScale(1) end
   if fs.SetWordWrap then fs:SetWordWrap(false) end
   local w,h
@@ -332,7 +344,8 @@ function manager:BuildStyleOptions(pane)
   presetPopup:SetWidth(leftW)
   for _,item in ipairs(presetItems) do item:SetWidth(leftW-16) end
   position(sharedTitle,220,-438-topShift)
-  position(sharedHint,220,-457-topShift)
+  position(outlineToggle,220,-452-topShift)
+  outlineToggle:SetWidth(leftW)
   for _,entry in ipairs(numericLayout) do
    local y=entry.y-extraH*.16
    position(entry.name,220,y)
@@ -447,15 +460,17 @@ function manager:BuildStyleOptions(pane)
   local id=manager:SelectedId()
   local cfg=manager:Setting(id)
   if not cfg or not cfg.style then return '' end
-  local a,b,c=manager:CombatTypography(false)
-  local d,e,f=manager:CombatTypography(true)
+  local a,b,c=manager:CombatTypography(false,nil,id)
+  local d,e,f=manager:CombatTypography(true,nil,id)
   local st=cfg.style
   local nc=id=='damageDeal' and st.normalDamageColor or st.textColor
   local cc=id=='damageDeal' and st.criticalDamageColor or st.textColor
   return table.concat({id,a,b,c,d,e,f,st.opacity,
    nc and nc[1] or 0,nc and nc[2] or 0,nc and nc[3] or 0,
    cc and cc[1] or 0,cc and cc[2] or 0,cc and cc[3] or 0,
-   st.backgroundEnabled and 'yes' or 'no',cfg.animationPreset or 'global'},'|')
+   st.backgroundEnabled and 'yes' or 'no',
+   manager:OutlineEnabled(id) and 'outlined' or 'plain',
+   cfg.animationPreset or 'global'},'|')
  end
  local function animateLive(dt)
   elapsed=elapsed+math.min(.08,dt)

@@ -26,4 +26,45 @@ assert(not filter:IsPlaceholder(nil))
 secretValues[0]=true
 assert(not filter:IsPlaceholder(0))
 secretValues[0]=nil
+-- A true Forever secret cannot be examined by Lua. Model native Blizzard's
+-- TruncateWhenZero+WrapString as an opaque operation, used on the whole line.
+local secretZero,secretHit={},{}
+function issecretvalue(v)
+ return rawequal(v,secretZero) or rawequal(v,secretHit)
+end
+C_StringUtil={
+ TruncateWhenZero=function(v)
+  assert(rawequal(v,secretZero) or rawequal(v,secretHit))
+  return v
+ end,
+ WrapString=function(v,prefix,suffix)
+  if rawequal(v,secretZero) then return '' end
+  assert(rawequal(v,secretHit))
+  return prefix..'<secret>'..suffix
+ end,
+}
+local fs={text=nil,calls=0}
+function fs:SetText(v)self.text=v;self.calls=self.calls+1 end
+function fs:SetFormattedText(fmt,v)
+ assert(fmt=='%s' or fmt=='%s%s%s','bad Blizzard format')
+ self.text=fmt=='%s' and v or tostring(v) -- ordinary amount only for readable direct formatting
+ self.calls=self.calls+1
+end
+local ok,visible=filter:WriteDamage(fs,secretZero,'-',' HP')
+assert(ok and visible and fs.text=='','secret zero must also hide - and HP')
+ok,visible=filter:WriteDamage(fs,secretHit,'-',' HP')
+assert(ok and visible and fs.text=='-<secret> HP','a real secret hit must be shown')
+ok,visible=filter:WriteDamage(fs,secretHit)
+assert(ok and visible and fs.text=='<secret>','secret nameplate value should appear')
+ok,visible=filter:WriteDamage(fs,0,'-',' HP')
+assert(ok and not visible and fs.text=='','readable zero must not show')
+ok,visible=filter:WriteDamage(fs,nil,'-',' HP')
+assert(ok and not visible and fs.text=='','missing amount must not leave suffix')
+-- Without Blizzard string helpers, never fabricate a prefix/suffix for opaque
+-- amounts. Fallback preserves readable nonzero values without crashes.
+C_StringUtil=nil
+ok,visible=filter:WriteDamage(fs,secretHit,'-',' HP')
+assert(ok and visible and rawequal(fs.text,secretHit),'opaque fallback must have no orphan affixes')
+ok,visible=filter:WriteDamage(fs,123,'-',' HP')
+assert(ok and visible and fs.text=='-','SetFormattedText mock should be used for readable damage')
 print('PASS damage zero guard: numeric/string zeros suppressed, nonzero preserved, secret values untouched')

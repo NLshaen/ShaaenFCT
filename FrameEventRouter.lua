@@ -254,6 +254,11 @@ local function onEvent(_,event,...)
  elseif event=='SPELL_ACTIVATION_OVERLAY_HIDE' or event=='SPELL_ACTIVATION_OVERLAY_GLOW_HIDE' then
   local id=(...)
   if canInspect(id) and type(id)=='number' then overlayStates[id]=false end
+ elseif event=='PLAYER_REGEN_DISABLED' then
+  -- Combat transitions come from Blizzard events, not combat-log parsing.
+  emit('extra','+combat','combat')
+ elseif event=='PLAYER_REGEN_ENABLED' then
+  emit('extra','-combat','combat')
  elseif event=='CHAT_MSG_COMBAT_FACTION_CHANGE' then
   -- Text is localized by Blizzard; never assume the reputation language.
   local line=...
@@ -288,6 +293,8 @@ for _,event in ipairs({
  'SPELL_ACTIVATION_OVERLAY_HIDE',
  'SPELL_ACTIVATION_OVERLAY_GLOW_HIDE',
  'PLAYER_ENTERING_WORLD',
+ 'PLAYER_REGEN_DISABLED',
+ 'PLAYER_REGEN_ENABLED',
  'ACTIONBAR_UPDATE_USABLE',
  'ACTIONBAR_SLOT_CHANGED',
  'SPELLS_CHANGED',
