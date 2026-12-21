@@ -87,6 +87,8 @@ assert(parts.forever.pieces.tl.visible==false and bar.visible==false, 'Forever b
 assert(slider.width==430 and parts.host.height==16)
 chrome:SkinSlider(slider,bar,'modern',{.29,.32,.38})
 assert(bar.fill and not bar.file and bar.height==4 and bar.visible and not parts.host.visible)
+-- This mock has no thumb; ensure skinning adds no decorative inset anyway.
+assert(parts.modernInset==nil, 'Modern cannot add a decorative thumb border')
 assert(not parts.forever.pieces.tl.visible, 'Modern must not retain native trim')
 -- Without a BackdropTemplate, the original Blizzard texture is a safe fallback.
 parts.host.SetBackdrop=false

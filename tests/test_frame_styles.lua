@@ -13,6 +13,7 @@ function Frame:SetVerticalScroll(offset) self.verticalScroll=offset end
 function Frame:GetVerticalScroll() return self.verticalScroll or 0 end
 function Frame:EnableMouseWheel(enabled) self.mouseWheel=enabled end
 function Frame:SetMinMaxValues(min,max) self.minValue=min;self.maxValue=max end
+function Frame:SetValueStep(step) self.valueStep=step end
 function Frame:SetWidth(w) self.w=w end
 function Frame:SetHeight(h) self.h=h end
 function Frame:CreateTexture() local t=setmetatable({scripts={},parent=self},Frame);t.kind='Texture';all[#all+1]=t;return t end
@@ -40,6 +41,8 @@ function Frame:GetText() return self.text end
 function Frame:ClearFocus() self.focus=false end
 function Frame:SetTextColor(r,g,b) self.rgb={r,g,b} end
 function Frame:SetAlpha(n) self.alpha=n end
+function Frame:SetShadowColor(r,g,b,a) self.shadow={r,g,b,a} end
+function Frame:SetShadowOffset(x,y) self.shadowOffset={x,y} end
 function Frame:SetColorTexture(r,g,b,a) self.texture={r,g,b,a} end
 function Frame:SetVertexColor(r,g,b,a) self.texture={r,g,b,a} end
 function Frame:SetParent(f) self.parent=f end
@@ -81,6 +84,11 @@ assert(db.frameAnchors.damageDeal.enabled==true)
 assert(db.frameAnchors.damageDeal.style.font==nil and db.frameAnchors.damageDeal.style.fontSize==nil and db.frameAnchors.damageDeal.style.outline==nil)
 assert(db.frameAnchors.damageDeal.style.width==205)
 assert(db.frameAnchors.extra.style.opacity==1)
+for _,definition in ipairs(mgr:Definitions()) do
+ local style=db.frameAnchors[definition.key].style
+ assert(style.fontShadow==false and style.fontOpacity==1 and style.fontTextSize==29,
+  'legacy styles must initialize independent shadow, text alpha and size from global font')
+end
 assert(mgr:ShowText('extra','123',false)==false)
 assert(mgr:PreviewOne('extra')==true)
 assert(mgr:PreviewAll()==5)
@@ -156,6 +164,32 @@ assert(frame and frame.w==245 and frame.h==72)
 assert(frame._label.rgb[1]==.12)
 assert(frame._border[1].texture[1]==1, 'editor guide border must use default channel tint')
 assert(deal.style.borderColor==nil)
+-- Font opacity applies to the actual number, not to the frame's editor border.
+style.fontOpacity=.50
+style.fontTextSize=42
+style.fontShadow=true
+mgr:Refresh()
+assert(mgr:ShowText('damageDeal',4444,false))
+local styledNumber
+for _,widget in ipairs(all) do
+ if widget.kind=='FontString' and widget.parent==frame and widget.text==4444 then
+  styledNumber=widget;break
+ end
+end
+assert(styledNumber and styledNumber.font[2]==42 and
+       styledNumber.alpha==.375 and styledNumber.shadow[4]==.9 and
+       styledNumber.shadowOffset[1]==1 and styledNumber.shadowOffset[2]==-1,
+       'font text size/shadow/opacity must apply to the real combat number')
+assert(math.abs(mgr:StyleCombatText(styledNumber,'damageDeal',true,.5)-.375)<.001,
+       'text alpha must multiply frame opacity by font opacity')
+assert(styledNumber.font[2]==36,'critical scale and motion scale must use per-frame base')
+style.fontShadow=false
+mgr:ApplyCombatFont(styledNumber,false,1,'damageDeal')
+assert(styledNumber.shadow[4]==0 and styledNumber.shadowOffset[1]==0,
+       'turning Font shadow OFF must also clear pooled FontString shadows')
+style.fontOpacity=1
+style.fontTextSize=29
+mgr:Refresh()
 assert(mgr:ShowText('damageDeal',1234,false))
 assert(mgr:ShowText('damageDeal',9999,true))
 -- The text channel on nameplates must expose separate normal/critical colors.
@@ -184,8 +218,8 @@ for _,widget in ipairs(all) do
  end
 end
 assert(found,'frame text did not use custom style')
--- Changing Settings > Fonts must affect every frame, without FRAME-specific
--- font fields. Critical uses critFont and critScale (not the normal font).
+-- Font face and outline still follow Settings > Fonts, but each FRAME now
+-- preserves its font size independently; critical retains critFont/critScale.
 local critPath,critSize,critOutline=mgr:CombatTypography(true)
 assert(critPath=='Fonts\\ARIALN.TTF' and critSize==49 and critOutline=='')
 db.font='Arial Narrow';db.size=33;db.outline=true
@@ -195,22 +229,22 @@ local receivedFont
 for _,widget in ipairs(all) do
  if widget.kind=='FontString' and widget.text=='+500' then receivedFont=widget end
 end
-assert(receivedFont and receivedFont.font[2]==33 and receivedFont.font[3]=='OUTLINE',
-       'shared Settings > Fonts change did not reach the healing frame')
+assert(receivedFont and receivedFont.font[2]==29 and receivedFont.font[3]=='OUTLINE',
+       'font face and outline should update without overriding FRAME font size')
 assert(mgr:ShowText('damageReceived',123,false))
 local sharedLine
 for _,widget in ipairs(all) do
  if widget.kind=='FontString' and widget.text=='-123 HP' and widget.shown then sharedLine=widget end
 end
-assert(sharedLine and sharedLine.font[2]==33 and sharedLine.font[3]=='OUTLINE',
-       'complete incoming text must inherit Settings > Fonts')
+assert(sharedLine and sharedLine.font[2]==29 and sharedLine.font[3]=='OUTLINE',
+       'complete incoming text must honor independent FRAME size')
 assert(mgr:ShowText('damageReceived',9840,true),'critical damage must render')
 local criticalLine
 for _,widget in ipairs(all) do
  if widget.kind=='FontString' and widget.parent==received and widget.text=='-9840 HP' then criticalLine=widget end
 end
-assert(criticalLine and criticalLine.font[2]==56,
- 'critical incoming damage must inherit critical font scaling')
+assert(criticalLine and criticalLine.font[2]==49,
+ 'critical incoming damage must use per-frame base size times crit scale')
 
 -- Each of the five channels may override outline independently. Unchanged
 -- channels continue to inherit Settings > Fonts (legacy save compatibility).
@@ -332,7 +366,7 @@ for _,w in ipairs(all) do
  end
 end
 assert(guideButton,'CHECK FRAME toggle missing from ANCHORS')
-assert(guideButton.point and guideButton.point[5]==-630,
+assert(guideButton.point and guideButton.point[5]==-664,
  'CHECK FRAME must be below numeric X/Y/Scale values')
 assert(mgr:AreGuidesVisible() and received._border[1].alpha>0)
 local widthBefore=db.frameAnchors.damageReceived.style.width
@@ -390,6 +424,8 @@ assert(live.critical.rgb[2]==db.frameAnchors.damageDeal.style.criticalDamageColo
 -- changing FRAME tabs or clicking Preview Current.
 db.font='TESTFONT';db.critFont='TESTFONT'
 db.size=62;db.critScale=1.9;db.outline=false
+-- New per-frame field changes this frame independently of the global size.
+db.frameAnchors.damageDeal.style.fontTextSize=62
 onLive(livePane,.18)
 assert(live.normal.font[1]=='Interface\\AddOns\\custom.ttf')
 assert(live.critical.font[1]=='Interface\\AddOns\\custom.ttf')
@@ -725,6 +761,42 @@ combatButton.scripts.OnClick(combatButton)
 assert(extraStyle.viewCombatText==false and combatButton._frameToggleSkin.state.text=='OFF')
 combatButton.scripts.OnClick(combatButton)
 assert(extraStyle.viewCombatText==true and combatButton._frameToggleSkin.state.text=='ON')
+local shadowButton
+for _,w in ipairs(all) do
+ if w.kind=='Button' and rawget(w,'_frameToggleSkin') and rawget(w,'_text')
+    and w._text.text=='Font shadow' then shadowButton=w;break end
+end
+assert(shadowButton and shadowButton._frameToggleSkin and
+       shadowButton._frameToggleSkin.state.text=='OFF',
+       'shadow must be an ON/OFF slider in the selected FRAME style')
+shadowButton.scripts.OnClick(shadowButton)
+assert(extraStyle.fontShadow==true and shadowButton._frameToggleSkin.state.text=='ON'
+       and db.frameAnchors.ability.style.fontShadow==false,
+       'shadow switch must update only the selected FRAME')
+shadowButton.scripts.OnClick(shadowButton)
+assert(extraStyle.fontShadow==false and shadowButton._frameToggleSkin.state.text=='OFF')
+local fontOpacitySlider,fontSizeSlider
+for _,w in ipairs(all) do
+ if w.kind=='Slider' and w.parent and w.parent.parent==scroll.canvas
+    and w.minValue==30 and w.maxValue==100 and w.valueStep==1 then
+  fontOpacitySlider=w
+ elseif w.kind=='Slider' and w.parent and w.parent.parent==scroll.canvas
+    and w.minValue==18 and w.maxValue==100 then
+  fontSizeSlider=w
+ end
+end
+assert(fontOpacitySlider and fontSizeSlider,'font opacity/size sliders missing in FRAME style')
+fontOpacitySlider:SetValue(30)
+fontSizeSlider:SetValue(100)
+assert(extraStyle.fontOpacity==.30 and extraStyle.fontTextSize==100,
+       'font opacity and size should persist exact bounds')
+mgr:Select('ability')
+assert(db.frameAnchors.ability.style.fontOpacity==1 and
+       db.frameAnchors.ability.style.fontTextSize~=100,
+       'font sliders must be independent per frame')
+mgr:Select('extra')
+assert(fontOpacitySlider.value==30 and fontSizeSlider.value==100,
+       'selected frame slider values must refresh on tab switch')
 local frameOutlineButton=found['Font outline']
 -- Previous tests disabled EXTRA's outline. UI switch must display the active
 -- state and change only this channel, not the global Fonts checkbox.

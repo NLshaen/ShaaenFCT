@@ -1016,6 +1016,10 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
  else fs:SetPoint('CENTER',plate,'TOP',offsetX,initialY+offsetY) end
  local fontName=critical and db.critFont or db.font
  local baseSize=db.size*(critical and db.critScale or 1)
+ if channel and dm and dm.CombatTypography then
+  local _,channelSize=dm:CombatTypography(critical,nil,channel)
+  baseSize=channelSize
+ end
  setFont(fs,baseSize,fontName)
  if isXP then fs:SetTextColor(.72,.43,1) -- Violet XP; incoming healing stays green
  elseif isHeal then fs:SetTextColor(.30,1,.43)
@@ -1096,6 +1100,10 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
  if isHeal and not isXP then
   prefix=makeHealAffix(fs,'+',fontName,baseSize,'prefix')
   suffix=makeHealAffix(fs,'HP',fontName,baseSize,'suffix')
+  if channel and dm then
+   dm:ApplyFontShadow(prefix,channel)
+   dm:ApplyFontShadow(suffix,channel)
+  end
  end
  local hit={healPrefix=prefix,healSuffix=suffix,fs=fs,plate=plate,anchor=anchor,position=position,detached=detached,heal=isHeal,t=0,dir=dir,vdir=vdir,mode=mode,
   duration=duration,startY=startY,rise=rise,arc=arc,curve=curve,fade=fade,
@@ -1108,6 +1116,7 @@ local function startNumber(plate,amount,critical,preview,allowRemoved,isNotice,i
  if not isNotice and not isHeal then
   if blockKind then hit.statusLabel=createStatusLabel(fs,fontName,baseSize,'BLOCKED')
   elseif isGlancing then hit.statusLabel=createStatusLabel(fs,fontName,baseSize,'GLANCING') end
+  if channel and dm and hit.statusLabel then dm:ApplyFontShadow(hit.statusLabel,channel) end
  end
   active[#active+1]=hit
   -- The five optional frames mirror genuine events; original nameplate and
@@ -1551,12 +1560,17 @@ engine:SetScript('OnUpdate',function(_,elapsed)
     if a.statusLabel then setFont(a.statusLabel,math.max(9,a.baseSize*scale*.40),a.fontName) end
     if a.healPrefix then setFont(a.healPrefix,math.max(10,a.baseSize*scale*.8),a.fontName) end
     if a.healSuffix then setFont(a.healSuffix,math.max(10,a.baseSize*scale*.8),a.fontName) end
+    if fm then
+     if a.statusLabel then fm:ApplyFontShadow(a.statusLabel,a.channel) end
+     if a.healPrefix then fm:ApplyFontShadow(a.healPrefix,a.channel) end
+     if a.healSuffix then fm:ApplyFontShadow(a.healSuffix,a.channel) end
+    end
     a.lastScale=scale
    end
    local alpha=fadeAt(a,p)
    if a.channel and _G.ShaaenFCTFrameManager then
     local c=_G.ShaaenFCTFrameManager:Setting(a.channel)
-    if c and c.style then alpha=alpha*c.style.opacity end
+    if c and c.style then alpha=alpha*_G.ShaaenFCTFrameManager:TextAlpha(a.channel) end
    end
    a.fs:SetAlpha(alpha)
    if a.statusLabel then a.statusLabel:SetAlpha(alpha) end
@@ -1970,12 +1984,20 @@ local function createWindow()
   if mainPage=='settings' then settingsBar:Show() else settingsBar:Hide() end
   for k,b in pairs(tabButtons) do
    local selected=(k==mainPage)
+   b._shaaenChromeSelected=selected
+   if _G.ShaaenFCTAppearanceChrome then
+    _G.ShaaenFCTAppearanceChrome:UpdateButtonState(b)
+   end
    b.accentLine:SetAlpha(selected and 1 or 0)
    local c=selected and skin.soft or {.70,.74,.80}
    b.caption:SetTextColor(c[1],c[2],c[3])
   end
   for k,b in pairs(settingsButtons) do
    local selected=(mainPage=='settings' and db.settingsSection==k)
+   b._shaaenChromeSelected=selected
+   if _G.ShaaenFCTAppearanceChrome then
+    _G.ShaaenFCTAppearanceChrome:UpdateButtonState(b)
+   end
    b.stripe:SetAlpha(selected and 1 or .35)
    local c=selected and skin.soft or {.72,.77,.81}
    b.caption:SetTextColor(c[1],c[2],c[3])
@@ -2433,6 +2455,13 @@ local function createWindow()
   tintTexture(topEdge,skin.border or skin.accent)
   tintTexture(topDivider,skin.border or {.20,.24,.29},.85)
   tintTexture(sidebarDivider,skin.border or {.25,.27,.33},.80)
+  -- The Forever native metal/inset atlases already provide the window's
+  -- corners and edges. Hide the flat Modern stripes and square resize pad
+  -- so they cannot cut across the proper Forever corner artwork.
+  local foreverCorners=db.uiAppearancePreset=='forever'
+  topEdge:SetAlpha(foreverCorners and 0 or 1)
+  sidebarDivider:SetAlpha(foreverCorners and 0 or .80)
+  gripSurface:SetAlpha(foreverCorners and 0 or 1)
   if _G.ShaaenFCTFrameManager and _G.ShaaenFCTFrameManager.SetUISkin then
    _G.ShaaenFCTFrameManager:SetUISkin(skin)
   end

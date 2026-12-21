@@ -23,8 +23,11 @@ local function copyColor(c)
  return {c[1],c[2],c[3]}
 end
 local function defaultStyle(item)
+ -- Keep the previous global font size when a channel first gains its own setting.
+ local inheritedSize=config and tonumber(config.size) or 27
+ inheritedSize=math.floor(math.max(18,math.min(100,inheritedSize))+.5)
  return {
-  opacity=1,
+  opacity=1, fontShadow=false, fontOpacity=1, fontTextSize=inheritedSize,
   width=205, height=44, backgroundEnabled=false, borderEnabled=true,
   textColor=copyColor(item.color),
   -- The nameplate Damage Deal channel has separate normal/critical colors.
@@ -85,12 +88,16 @@ function manager:CombatTypography(critical,motionScale,id)
  local selected=critical and cfg.critFont or cfg.font
  if type(selected)~='string' or selected=='' then selected='Arial Narrow' end
  local base=type(cfg.size)=='number' and cfg.size or 27
+ local channel=id and self:Setting(id)
+ if channel and type(channel.style)=='table'
+     and type(channel.style.fontTextSize)=='number' then
+  base=channel.style.fontTextSize
+ end
  local critScale=type(cfg.critScale)=='number' and cfg.critScale or 1.5
  local multiplier=type(motionScale)=='number' and motionScale or 1
  local scale=critical and critScale or 1
  local size=math.max(5,math.floor(base*scale*multiplier+.5))
  local outline=cfg.outline~=false
- local channel=id and self:Setting(id)
  if channel and type(channel.style)=='table'
     and type(channel.style.fontOutline)=='boolean' then
   outline=channel.style.fontOutline
@@ -101,12 +108,28 @@ function manager:OutlineEnabled(id)
  local _,_,outline=self:CombatTypography(false,nil,id)
  return outline=='OUTLINE'
 end
+function manager:ApplyFontShadow(fs,id)
+ if not fs then return end
+ local c=id and self:Setting(id)
+ local enabled=c and c.style and c.style.fontShadow==true
+ if fs.SetShadowColor then fs:SetShadowColor(0,0,0,enabled and .9 or 0) end
+ if fs.SetShadowOffset then fs:SetShadowOffset(enabled and 1 or 0,enabled and -1 or 0) end
+end
+function manager:FontOpacity(id)
+ local c=id and self:Setting(id)
+ return (c and c.style and c.style.fontOpacity) or 1
+end
+function manager:TextAlpha(id)
+ local c=id and self:Setting(id)
+ return ((c and c.style and c.style.opacity) or 1)*self:FontOpacity(id)
+end
 function manager:ApplyCombatFont(fs,critical,motionScale,id)
  local path,size,outline=self:CombatTypography(critical,motionScale,id)
  local ok,result=pcall(fs.SetFont,fs,path,size,outline)
  if not ok or result==false then
   pcall(fs.SetFont,fs,'Fonts\\ARIALN.TTF',size,outline)
  end
+ self:ApplyFontShadow(fs,id)
  return size
 end
 
@@ -174,6 +197,9 @@ function manager:Configure(db)
   -- revive that obsolete field as an override during migration.
   style.outline=nil
   if type(style.fontOutline)~='boolean' then style.fontOutline=nil end
+  if type(style.fontShadow)~='boolean' then style.fontShadow=false end
+  style.fontOpacity=math.floor(limit(style.fontOpacity,.30,1,1)*100+.5)/100
+  style.fontTextSize=math.floor(limit(style.fontTextSize,18,100,template.fontTextSize)+.5)
   style.opacity=limit(style.opacity,.30,1,template.opacity)
   style.width=limit(style.width,100,460,template.width)
   style.height=limit(style.height,28,180,template.height)
@@ -261,7 +287,7 @@ function manager:StyleCombatText(fs,id,critical,motionScale)
   if type(color)~='table' then color=style.textColor end
  end
  fs:SetTextColor(color[1],color[2],color[3])
- return style.opacity
+ return self:TextAlpha(id)
 end
 function manager:Anchor(id,duration)
  if not self:IsEnabled(id) then return nil end
@@ -353,7 +379,8 @@ function manager:Refresh()
   local path,_,outline=self:CombatTypography(false,nil,item.key)
   local good=pcall(f._label.SetFont,f._label,path,12,outline)
   if not good then f._label:SetFont('Fonts\\ARIALN.TTF',12,outline) end
-  f._label:SetAlpha(showGuides and st.opacity or 0)
+  self:ApplyFontShadow(f._label,item.key)
+  f._label:SetAlpha(showGuides and self:TextAlpha(item.key) or 0)
   local now=type(GetTime)=='function' and GetTime() or 0
   local active=(externalUntil[item.key] or 0)>now
   for _,a in ipairs(animations) do
@@ -475,7 +502,7 @@ function manager:ShowText(id,value,critical,preview)
   local sx,sy=0,motion and motion.start or 0
   if motion and self.MotionAt then sx,sy=self:MotionAt(motion,0) end
   label:SetPoint('CENTER',frame,'CENTER',dx+sx,dy+sy)
-  label:SetAlpha(style.opacity);label:Show()
+  label:SetAlpha(self:TextAlpha(id));label:Show()
   animations[#animations+1]={fs=label,at=0,parent=frame,x=dx,y=dy,id=id,critical=critical,
    scatter=spread,motion=motion,duration=lifetime*(spread and spread.speed or 1),lastScale=1}
  -- Parent anchor must be shown to render its children, but has no visible skin.
@@ -505,7 +532,7 @@ ticker:SetScript('OnUpdate',function(_,elapsed)
    a.fs:ClearAllPoints()
    a.fs:SetPoint('CENTER',a.parent,'CENTER',a.x+x,(a.y or 0)+y)
    local c=manager:Setting(a.id)
-   local opacity=(c and c.style and c.style.opacity) or 1
+   local opacity=manager:TextAlpha(a.id)
    local fade=(a.motion and a.motion.fade or 62)/100
    local alpha=(p<=fade and 1 or math.max(0,(1-p)/math.max(.01,1-fade)))*opacity
    a.fs:SetAlpha(alpha)
@@ -565,8 +592,11 @@ function manager:BuildOptions(pane)
  local frameLayoutRows={}
  local frameTabButtons={}
  pane=anchors
+ local anchorsHeading=text(pane,'FRAME ANCHORS  /  SELECT A CHANNEL',13,1,.70,.40)
+ if self.StyleText then self:StyleText(anchorsHeading,'accent',13) end
+ anchorsHeading:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-270)
  for i,def in ipairs(definitions) do
-  local y=-270-(i-1)*45
+  local y=-304-(i-1)*45
   local row=button(pane,def.name,242,36,function()
    manager:Select(def.key)
   end,function() return selected==def.key end)
@@ -592,11 +622,11 @@ function manager:BuildOptions(pane)
  end
  local selectedText=text(pane,'SELECTED: DAMAGE DEAL FRAME',13,1,.72,.42)
  if self.StyleText then self:StyleText(selectedText,'accent',13) end
- selectedText:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-505)
+ selectedText:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-539)
  local labels={}
  local controls={}
  local numbers={}
- for i,entry in ipairs({{'x','Horizontal X',-533,-750,750},{'y','Vertical Y',-566,-550,550},{'scale','Scale',-599,.5,2}}) do
+ for i,entry in ipairs({{'x','Horizontal X',-567,-750,750},{'y','Vertical Y',-600,-550,550},{'scale','Scale',-633,.5,2}}) do
   local key,heading,y,min,max=entry[1],entry[2],entry[3],entry[4],entry[5]
   labels[key]=text(pane,heading,12)
   if self.StyleText then self:StyleText(labels[key],'normal',12) end
@@ -666,7 +696,7 @@ function manager:BuildOptions(pane)
  local check=button(pane,'CHECK FRAME: ON',178,26,function()
   manager:SetGuideVisible(not manager:AreGuidesVisible())
  end,function() return manager:AreGuidesVisible() end)
- check:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-630)
+ check:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-664)
  if self.StyleFrameToggle then
   check.label:SetText('CHECK FRAME')
   self:StyleFrameToggle(check,function()return manager:AreGuidesVisible() end,false)
@@ -674,12 +704,12 @@ function manager:BuildOptions(pane)
  rows._guideToggle=check
  local hint=text(pane,'Guides only: damage X/Y = nameplate offsets.',11,.65,.69,.74)
  if self.StyleText then self:StyleText(hint,'muted',11) end
- hint:SetPoint('TOPLEFT',pane,'TOPLEFT',411,-636)
+ hint:SetPoint('TOPLEFT',pane,'TOPLEFT',411,-670)
  if self.StyleSurface then self:StyleSurface(anchors,'sidebar',-257,40) end
  local all=button(pane,'RESET ALL FRAMES',166,28,function()
   for _,def in ipairs(definitions) do manager:Reset(def.key) end
  end)
- all:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-665)
+ all:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-699)
  local unlock=button(pane,'UNLOCK ALL',150,28,function()
   for _,def in ipairs(definitions) do local c=manager:Setting(def.key);c.locked=false end
   manager:Refresh()
@@ -716,6 +746,7 @@ function manager:BuildOptions(pane)
  scrollbar:SetThumbTexture('Interface\\Buttons\\UI-SliderBar-Button-Vertical')
  local thumb=scrollbar:GetThumbTexture()
  if thumb then thumb:SetSize(16,28) end
+ if self.StyleScrollbarThumb then self:StyleScrollbarThumb(scrollbar) end
  local scrollLimit=0
  local function scrollTo(value)
   local number=type(value)=='number' and value or 0
@@ -744,13 +775,13 @@ function manager:BuildOptions(pane)
   local extraH=height-760
   -- Last control's lowest edge, measured relative to the main window top.
   -- Allow 20px breathing room after it, including at the smallest window.
-  local styleBottom=684+extraH*.46
+  local styleBottom=846+extraH*.46
   if selected=='extra' then
    -- Extra STYLE has three additional visibility switches below the ordinary
    -- fields. Keep them within the scroll range, away from Reload UI / Close.
-   styleBottom=math.max(styleBottom,855+extraH*.16)
+   styleBottom=math.max(styleBottom,1000+extraH*.16)
   end
-  local bottomEdge=(mode=='anchors' and 693+extraH*.30)
+  local bottomEdge=(mode=='anchors' and 734+extraH*.30)
     or (mode=='style' and styleBottom)
     or (664+extraH*.36)
   local visible=math.max(100,height-scrollTop-scrollBottom)
@@ -792,9 +823,11 @@ function manager:BuildOptions(pane)
   local extraW=math.max(0,(width or 755)-755)
   local extraH=math.max(0,(height or 760)-760)
   local rowStep=45+extraH*.075
+  anchorsHeading:ClearAllPoints()
+  anchorsHeading:SetPoint('TOPLEFT',anchors,'TOPLEFT',220,-270)
   for i,row in ipairs(frameLayoutRows) do
    row:ClearAllPoints()
-   row:SetPoint('TOPLEFT',anchors,'TOPLEFT',219,-270-(i-1)*rowStep)
+   row:SetPoint('TOPLEFT',anchors,'TOPLEFT',219,-304-(i-1)*rowStep)
    row:SetWidth(242+extraW)
   end
   local shift=extraH*.30
@@ -802,8 +835,8 @@ function manager:BuildOptions(pane)
    item:ClearAllPoints()
    item:SetPoint('TOPLEFT',anchors,'TOPLEFT',x,y-shift)
   end
-  move(selectedText,220,-505)
-  for _,entry in ipairs({{'x',-533},{'y',-566},{'scale',-599}}) do
+  move(selectedText,220,-539)
+  for _,entry in ipairs({{'x',-567},{'y',-600},{'scale',-633}}) do
    local key,y=entry[1],entry[2]
    move(labels[key],220,y)
    numbers[key]:ClearAllPoints()
@@ -813,10 +846,10 @@ function manager:BuildOptions(pane)
    bar:SetPoint('TOPLEFT',anchors,'TOPLEFT',385,y-2-shift)
    bar:SetPoint('TOPRIGHT',anchors,'TOPRIGHT',-110,y-2-shift)
   end
-  move(check,220,-630)
-  move(hint,411,-636)
+  move(check,220,-664)
+  move(hint,411,-670)
   hint:SetWidth(math.max(180,295+extraW))
-  move(all,220,-665)
+  move(all,220,-699)
   for i,b in ipairs(frameTabButtons) do
    local tabWidth=(500+extraW-24)/3
    b:ClearAllPoints()

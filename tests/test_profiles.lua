@@ -12,9 +12,9 @@ local db={font='Custom Font',size=33,enabled=false,critScale=1.7,outline=false,
  animationStyle='pow',overkillAnimationPreset='bounce',popupDuration=1.5,damageSource='coverage',uiColorStyle='glacier',uiAppearancePreset='blizzard',closeSettingsOnCombat=false,
  uiFont='Arial Narrow',windowScale=103,discordInvite='PRIVATE_INVITE',settingsSection='frame',
  frameAnchors={damageDeal={x=-121,y=45,scale=1.1,enabled=true,
-   animationPreset='bounce',style={opacity=.75,textColor={1,.45,.24},normalDamageColor={.12,.34,.56},criticalDamageColor={.91,.83,.17},width=215,borderEnabled=false,fontOutline=false}},
+   animationPreset='bounce',style={opacity=.75,textColor={1,.45,.24},normalDamageColor={.12,.34,.56},criticalDamageColor={.91,.83,.17},width=215,borderEnabled=false,fontOutline=false,fontShadow=true,fontOpacity=.45,fontTextSize=88}},
  extra={x=30,animationPreset='pow',style={viewXPText=false,
-     viewMoneyText=true,viewReputationText=false,viewCombatText=false,fontOutline=true}}}}
+     viewMoneyText=true,viewReputationText=false,viewCombatText=false,fontOutline=true,fontShadow=false,fontOpacity=.85,fontTextSize=22}}}}
 service:Configure(db,defaults,ranges)
 assert(service:GetActiveName()=='Default')
 assert(service:Save('Raid profile'))
@@ -33,6 +33,10 @@ assert(shared:find('frameAnchors.extra.style.viewCombatText|b|0',1,true)
        and shared:find('frameAnchors.extra.style.fontOutline|b|1',1,true)
        and shared:find('frameAnchors.damageDeal.style.fontOutline|b|0',1,true),
        'new EXTRA combat switch and per-frame outline must round-trip in profiles')
+assert(shared:find('frameAnchors.damageDeal.style.fontShadow|b|1',1,true)
+ and shared:find('frameAnchors.damageDeal.style.fontOpacity|n|0.45',1,true)
+ and shared:find('frameAnchors.damageDeal.style.fontTextSize|n|88',1,true),
+ 'font shadow/opacity/size must survive saved profile export')
 assert(shared:find('normalDamageColor',1,true) and shared:find('criticalDamageColor',1,true),
        'separate normal and critical colors missing from exported profile')
 assert(not shared:find('PRIVATE_INVITE',1,true),'private Discord invitation must not export')
@@ -68,6 +72,13 @@ assert(fresh.frameAnchors.damageDeal.style.normalDamageColor[2]==.34)
 assert(fresh.frameAnchors.damageDeal.style.criticalDamageColor[1]==.91)
 assert(fresh.frameAnchors.extra.animationPreset=='pow')
 assert(fresh.frameAnchors.damageDeal.style.fontOutline==false)
+assert(fresh.frameAnchors.damageDeal.style.fontShadow==true and
+ fresh.frameAnchors.damageDeal.style.fontOpacity==.45 and
+ fresh.frameAnchors.damageDeal.style.fontTextSize==88 and
+ fresh.frameAnchors.extra.style.fontShadow==false and
+ fresh.frameAnchors.extra.style.fontOpacity==.85 and
+ fresh.frameAnchors.extra.style.fontTextSize==22,
+ 'five-frame font settings must round-trip through shared profiles')
 assert(fresh.frameAnchors.extra.style.fontOutline==true)
 assert(fresh.frameAnchors.extra.style.viewCombatText==false)
 assert(fresh.frameAnchors.extra.style.viewXPText==false

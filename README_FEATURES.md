@@ -1,4 +1,4 @@
-# ShaaenFCT v0.7.51 — Appearance and combat-aware closing
+# ShaaenFCT v0.7.52 — Appearance and combat-aware closing
 
 Settings > Style is displayed as **Appearance**, keeping the historical `style`
 setting key for compatibility. The Appearance pane contains three live look
@@ -7,7 +7,7 @@ cards, each with a packaged preview image and an `APPLY` or `IN USE` button:
 | Preset | Window appearance | Default |
 | --- | --- | --- |
 | Modern | Original charcoal panels with the player's accent | Yes |
-| WoW Forever | Actual client metal window atlas, segmented border, and bronze controls | No |
+| WoW Forever | Polestar-inspired dark native Settings look, unmodified Forever metal atlas, Options_List navigation, Options_Tab tabs, common-button-list buttons and Minimal_SliderBar controls | No |
 | Classic Blizzard | Stock Blizzard dialog backgrounds, borders, and panel-button art | No |
 
 Applying a style updates the configuration window immediately (including FRAME
@@ -248,7 +248,7 @@ Future commits add native FCT fixes, frame controls and a combat-log filter. Thi
 Open `/sfct` > Settings > FRAME. Three internal panels are available:
 
 - **ANCHORS**: toggle each of the five channels, lock/unlock drag, adjust X/Y and scale, or reset positions.
-- **STYLE**: select Damage Deal, Healing Received, Damage Received, Ability or Extra, then set its own animation preset, opacity (30–100%), anchor width and height, preview background and text color palettes. Font faces and sizes come from Settings > Fonts; each frame has its own Font Outline ON/OFF switch (initially inheriting the global outline). The sample updates when a value changes. Use **PREVIEW CURRENT** to produce a sample in its on-screen anchor.
+- **STYLE**: select Damage Deal, Healing Received, Damage Received, Ability or Extra, then set its own animation preset, opacity (30–100%), anchor width and height, preview background and text color palettes. Font faces come from Settings > Fonts, while each frame has its own Font Outline and Font Shadow ON/OFF switches, Font Opacity (30–100%) and Font Text Size (18–100px). The critical multiplier still comes from Settings > Fonts. The sample updates when a value changes. Use **PREVIEW CURRENT** to produce a sample in its on-screen anchor.
 - **GLOBAL**: copy the currently selected visual style to all five frames, restore all frame appearance defaults, trigger sample text on all frames, and lock or unlock the frames together. Neither copying nor resetting the visual styles overwrites saved frame positions.
 
 All settings persist in `shaaenFCTDB.frameAnchors.<channel>.style`. Existing installations gain the new defaults without losing X/Y or enable values. Fonts must exist in Blizzard or an installed font-media package; no third-party font files are included.
@@ -321,11 +321,12 @@ Forever combat verification remains necessary. No GitHub push or new tag.
 ## Shared Settings > Fonts and minimap behavior (local changes, no push)
 
 All five FRAME text channels (and their previews, including the incoming-damage
-minus sign) inherit **normal font**, **critical font**, **font size**,
-**critical scale** and **outline** from **Settings > Fonts**. The FRAME > STYLE
-panel no longer exposes separate font/size/outline controls, and its legacy
-per-frame typography fields are discarded during initialization. FRAME's own
-colors, opacity, anchor size and positions are retained.
+minus sign) inherit **normal font**, **critical font** and **critical scale**
+from **Settings > Fonts**. The FRAME > STYLE panel has separate **Font Outline**
+and **Font Shadow** ON/OFF switches, **Font Opacity** (30–100%) and **Font
+Text Size** (18–100px) for each channel. Legacy font-size fields are ignored;
+old profiles initialize the new per-frame size from their shared font size.
+FRAME's colors, opacity, anchor size and positions remain independent.
 
 The minimap launcher uses a bundled transparent circular TGA icon with the
 Blizzard native tracking ring. Left click **opens or closes** the addon settings;
@@ -474,8 +475,8 @@ editor switch. No GitHub push, tag or release.
 
 - FRAME > STYLE previews **both** normal and critical fonts for every channel:
   Damage Deal, Healing Received, Damage Received, Ability and Extra.
-- It reads Settings > Fonts live, including font face, size, outline and
-  critical multiplier. Existing selected Damage Deal normal/critical colors are
+- It reads global font face and critical multiplier live, and the selected
+  FRAME's own font size, font opacity, outline and shadow. Existing selected Damage Deal normal/critical colors are
   displayed separately; the other channels retain their own text colors.
 - The preview area grows with the config window. Font strings are measured and
   scaled only *inside* the preview to avoid clipping; gameplay font sizes do
@@ -529,3 +530,25 @@ older profile exports use their `randomSpread` value as a fallback. The
 `/sfct spread <0-100>` adjusts the active animation; `/sfct spread pow 50`
 adjusts the named preset. The slider and preview update from these stored
 values. All client-sensitive combat amounts remain untouched.
+
+
+## Polestar-inspired WoW Forever Appearance — local v0.7.51 change
+
+The existing **WoW Forever** settings preset now follows the client-native
+Settings UI composition documented in Polestar's public `Theme/Looks/GameSkins.lua`
+and `Theme/Looks/GameArt.lua` (branch `next`): dark neutral window background,
+untinted native metal nine-slice border, `Options_List_Active`/`Options_List_Hover`
+sidebar highlights, `Options_Tab_*` selected/idle tab art, the
+`common-button-list-small` three-part action buttons, and the
+`Minimal_SliderBar_*` numeric and ON/OFF slider art. All artwork is loaded from
+WoW Forever's `C_Texture.GetAtlasInfo` and `Texture:SetAtlas` APIs; **Polestar
+is not an addon dependency and its textures are not bundled**. A mock graphic
+preview is shipped as a TGA fallback; a live atlas preview is used on Forever.
+
+The five user accent palettes, existing saved preset key (`forever`), deferred
+reload behavior and the Modern / Classic Blizzard appearances are unchanged.
+Tests cover native atlas presence, absent-asset fallback, button hover/selected
+states, slider state and restoration when switching away. Requires a real client
+for visual confirmation. No push, tag or release for this local edit.
+
+Reference: https://github.com/Polestar-Guides/polestar/tree/next/addon/Polestar/Theme/Looks

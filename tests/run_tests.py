@@ -39,7 +39,7 @@ for path in sorted(root.rglob('*.lua')):
 print('Syntax PASS')
 for script in ['test_frame_router.lua','test_frame_styles.lua','test_minimap_toggle.lua','test_profiles.lua','test_profile_animation_spread.lua','test_profile_save_share_ui.lua','test_frame_motion.lua', 'test_motion_scatter.lua', 'test_overkill_center.lua']:
     check(root / 'tests' / script, run=True)
-for script in ['test_combat_filter.lua', 'test_frame_ui_outline.lua', 'test_damage_zero_guard.lua', 'test_next_swing_parts.lua', 'test_logo_theme.lua', 'test_reload_helper.lua', 'test_reload_footer.lua', 'test_appearance.lua', 'test_appearance_chrome.lua', 'test_appearance_button_sizes.lua', 'test_appearance_native_controls.lua']:
+for script in ['test_combat_filter.lua', 'test_frame_ui_outline.lua', 'test_damage_zero_guard.lua', 'test_next_swing_parts.lua', 'test_logo_theme.lua', 'test_reload_helper.lua', 'test_reload_footer.lua', 'test_appearance.lua', 'test_appearance_chrome.lua', 'test_appearance_button_sizes.lua', 'test_appearance_native_controls.lua', 'test_polestar_forever.lua']:
     check(root / 'tests' / script, run=True)
 print('Combat Log and FRAME UI outline regression tests PASS')
 print('Mocked tests PASS')
@@ -58,6 +58,23 @@ assert "button(pane,'PREVIEW CURRENT',232,30" in style
 assert "manager._relayoutStyleOptions=relayout" in style
 assert "{'viewCombatText','VIEW COMBAT STATE'}" in style
 assert "save('fontOutline',not manager:OutlineEnabled(manager:SelectedId()))" in style
+assert "'TYPOGRAPHY  /  FONTS'" in style
+assert "save('fontShadow',not st.fontShadow)" in style
+assert "numeric('fontOpacity','Font opacity',-536,30,100,1" in style
+assert "numeric('fontTextSize','Font text size',-574,18,100,1" in style
+assert "caption(pane,'FRAME SETTINGS',12" in style
+assert "numeric('opacity','Frame opacity',-635,30,100,5" in style
+assert "'FRAME ANCHORS  /  SELECT A CHANNEL'" in (root/'FrameManager.lua').read_text()
+assert "'FRAME GLOBAL ACTIONS'" in (root/'FrameGlobal.lua').read_text()
+assert "'GLOBAL FRAME STYLE ACTIONS'" not in (root/'FrameGlobal.lua').read_text()
+assert "caption='WoW Forever style'" in (root/'AppearancePresets.lua').read_text()
+assert 'topEdge:SetAlpha(foreverCorners and 0 or 1)' in core
+assert 'gripSurface:SetAlpha(foreverCorners and 0 or 1)' in core
+assert 'self:StyleScrollbarThumb(scrollbar)' in (root/'FrameManager.lua').read_text()
+assert 'function chrome:ForeverInsetRim(host,inset)' in (root/'AppearanceChrome.lua').read_text()
+assert 'fontShadow=false, fontOpacity=1, fontTextSize=inheritedSize' in (root/'FrameManager.lua').read_text()
+assert 'alpha=alpha*_G.ShaaenFCTFrameManager:TextAlpha(a.channel)' in core
+assert 'manager:TextAlpha(id)*fade' in style
 assert "'PLAYER_REGEN_DISABLED'" in (root/'FrameEventRouter.lua').read_text()
 assert "local previewSamples=" in style and "local criticalPreview=" in style
 assert "normalPreview:SetText(samples[1]);criticalPreview:SetText(samples[2])" in style
@@ -75,7 +92,7 @@ assert 'w._resizeGrip=resizeGrip' in core
 assert 'local gripLines={}' in core and "resizeGrip:SetScript('OnDragStart'" in core
 assert "local gripSurface=resizeGrip:CreateTexture" in core
 frame=(root/'FrameManager.lua').read_text()
-assert "'CHECK FRAME: ON'" in frame and "SetPoint('TOPLEFT',pane,'TOPLEFT',220,-630)" in frame
+assert "'CHECK FRAME: ON'" in frame and "SetPoint('TOPLEFT',pane,'TOPLEFT',220,-664)" in frame
 assert 'showGuides=editing and guidesVisible' in frame
 assert "guard:WriteDamage(label,value,id=='damageReceived' and '-' or ''" in frame
 assert "id=='damageReceived' and ' HP' or ''" in frame
@@ -87,7 +104,7 @@ assert (root/'ShaaenFCT.toc').is_file()
 assert not (root/'shaaenFCT.toc').exists()
 toc=(root/'ShaaenFCT.toc').read_text(encoding='utf-8')
 assert '## SavedVariables: shaaenFCTDB' in toc, 'Keep existing saved profiles intact'
-assert '## Version: 0.7.51' in toc
+assert '## Version: 0.7.52' in toc
 load_order=[line.strip() for line in toc.splitlines() if line.strip() and not line.startswith('#')]
 assert all((root/filename).is_file() for filename in load_order)
 assert 'Interface\\\\AddOns\\\\ShaaenFCT\\\\Textures\\\\NLMinimapEmber' in (root/'Integration.lua').read_text()
@@ -172,6 +189,11 @@ appearance=(root/'AppearancePresets.lua').read_text()
 assert 'COMBAT BEHAVIOR' not in appearance and 'Settings close automatically in combat.' not in appearance
 assert 'Accent colors update selected tabs' in appearance
 chrome=(root/'AppearanceChrome.lua').read_text()
+assert "thumb:SetSize(15,15)" in chrome and "thumb:SetSize(13,13)" in chrome
+assert "if parts.modernInset then parts.modernInset:Hide() end" in chrome
+assert "parts.modernInset=slider:CreateTexture" not in chrome
+frame_style=(root/'FrameStyles.lua').read_text()
+assert frame_style.index("bar:SetThumbTexture(") < frame_style.index('manager:StyleSlider(track,true,bar)'), 'thumb must exist before Frame style skinning'
 assert 'function chrome:SkinSlider(' in chrome and 'function chrome:SkinSwitch(' in chrome
 assert 'local useFrame=type(native)==' in chrome and 'native~=nil' not in chrome
 assert 'UI-SliderBar-Background' in chrome and 'UI-Panel-Button-Up' in chrome

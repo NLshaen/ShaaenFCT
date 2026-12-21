@@ -1,4 +1,4 @@
-ShaaenFCT v0.7.51 (WoW Forever release)
+ShaaenFCT v0.7.52 (WoW Forever release)
 Settings > Appearance: select Modern, WoW Forever or Blizzard with preview cards.
 Five accent colors continue to work independently. Click APPLY to change the
 window look, and IN USE marks the active choice. The settings window closes

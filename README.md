@@ -1,9 +1,19 @@
 # ShaaenFCT
 
-## v0.7.51 release notes
+## v0.7.52 release notes
 
 - WoW Forever and Classic Blizzard native-themed buttons, sliders and controls;
   per-style appearance cards and correctly deferred UI reload.
+- Polestar-style WoW Forever preset uses client-provided `Options_List_*`,
+  `Options_Tab_*`, `Minimal_SliderBar_*` and bronze `UI-Frame-Metal-*`
+  atlases without requiring or importing the Polestar addon.
+- WoW Forever native hover buttons and unscaled outer/inner corners now match
+  the client Settings chrome throughout the addon window; Modern sliders use
+  compact 15px borderless, shadow-free square thumb buttons (13px for scrollbars), not Blizzard's rounded thumb.
+- FRAME > ANCHORS now labels the channel selector, FRAME > STYLE groups the
+  frame-opacity and size controls under **Frame settings**, and FRAME > GLOBAL
+  uses the matching **Frame global actions** header. The Appearance card uses
+  the concise **WoW Forever style** description.
 - Frame-specific font outline, Extra `+combat` / `-combat` notices and saved
   settings, with the configuration window automatically closing in combat.
 - Overkill centered on enemy nameplates and held in place when plates vanish.
@@ -16,7 +26,7 @@
 
 Floating combat text addon for **WoW Forever** (Interface `16001`).
 
-**Current version:** `v0.7.51`.
+**Current version:** `v0.7.52`.
 
 ## Local Overkill nameplate centering (NO PUSH)
 
@@ -30,6 +40,20 @@ Floating combat text addon for **WoW Forever** (Interface `16001`).
   reserved for repeated normal damage. Test using `/sfct overkilltest` on a
   target with a visible nameplate. Live WoW Forever verification is pending.
 - Included in the v0.7.51 release.
+
+## Local FRAME font typography controls (unpublished)
+
+- **Settings > FRAME > STYLE > TYPOGRAPHY / FONTS**: all five channels now
+  offer independent **Font Outline** and **Font Shadow** ON/OFF switches,
+  **Font Opacity** (30-100%) and **Font Text Size** (18-100px) sliders.
+- Font faces and the critical font multiplier remain under Settings > Fonts.
+  Existing character configurations inherit their current shared font size
+  when upgrading; afterwards each frame's size is independently adjustable.
+- Font opacity multiplies existing frame opacity, so anchor/background
+  opacity is unchanged. Normal/critical previews follow each frame's font
+  size, shadow and transparency. Profiles save and export all three fields.
+- Extra visibility switches remain accessible by scrolling the FRAME panel.
+- Client validation is still required. No push, tag or release for this change.
 
 ## Local EXTRA combat events and per-frame Font Outline (NO PUSH)
 
@@ -50,7 +74,7 @@ Floating combat text addon for **WoW Forever** (Interface `16001`).
 
 - **Settings > Appearance** replaces the old Settings > Style tab (the internal
   `style` section key is retained so existing SavedVariables still open correctly).
-- The **Modern** (original charcoal), **WoW Forever** (warm leather/bronze), and
+- The **Modern** (original charcoal), **WoW Forever** (Polestar-inspired black Settings frame, bronze metal trim, native Settings atlas tabs and sliders), and
   **Classic Blizzard** (native dialog artwork) cards each include a bundled 256×128 image preview and
   an `APPLY` / `IN USE` button. Selecting a preset offers an interface reload;
   the chosen appearance takes effect after `/reload`.

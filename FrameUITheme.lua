@@ -69,6 +69,12 @@ local function apply(item)
   if item.slider and _G.ShaaenFCTAppearanceChrome then
    _G.ShaaenFCTAppearanceChrome:SkinSlider(item.slider,node,cfg and cfg.uiAppearancePreset,color)
   end
+ elseif typ=='scrollbar' then
+  local cfg=_G.shaaenFCTDB
+  local chrome=_G.ShaaenFCTAppearanceChrome
+  if chrome and chrome.SkinVerticalThumb then
+   chrome:SkinVerticalThumb(node,cfg and cfg.uiAppearancePreset)
+  end
  elseif typ=='fill' then
   tint(node,item.role=='window' and skin.window or skin.sidebar,item.opacity)
   if _G.ShaaenFCTAppearanceChrome then
@@ -179,6 +185,12 @@ function manager:StyleSwatch(b,selected)
  end
  local item={kind='swatch',node=b,edges=edges,selected=selected}
  controls[#controls+1]=item;apply(item)
+end
+function manager:StyleScrollbarThumb(scrollbar)
+ if not scrollbar then return end
+ local item={kind='scrollbar',node=scrollbar}
+ controls[#controls+1]=item
+ apply(item)
 end
 function manager:StyleSlider(track,accent,slider)
  local item={kind='slider',node=track,accent=accent==true,slider=slider}

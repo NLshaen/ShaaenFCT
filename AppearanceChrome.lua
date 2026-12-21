@@ -1,6 +1,6 @@
 -- ShaaenFCT: genuine, CLIENT-SUPPLIED interface artwork for its settings.
 -- No EllesmereUI dependency or copied art. No changes to protected gameplay frames.
--- References: EllesmereUI_StyleCards.lua and EllesmereUI_RetailAtlas.lua.
+-- References: Polestar Theme/Looks/GameSkins.lua and GameArt.lua; Blizzard native atlas API.
 local chrome={}
 _G.ShaaenFCTAppearanceChrome=chrome
 
@@ -11,6 +11,14 @@ local BUTTON_UP='Interface\\Buttons\\UI-Panel-Button-Up'
 local BUTTON_DOWN='Interface\\Buttons\\UI-Panel-Button-Down'
 local BUTTON_HOVER='Interface\\Buttons\\UI-Panel-Button-Highlight'
 local FOREVER_BOX='UI-HUD-ActionBar-Frame'
+-- Polestar's Forever look also uses the client's inner-panel corners, not
+-- Classic dialog borders or the generic Modern square at the Settings inset.
+local INNER={
+ tl='UI-Frame-InnerTopLeft',tr='UI-Frame-InnerTopRight',
+ bl='UI-Frame-InnerBotLeftCorner',br='UI-Frame-InnerBotRight',
+ te='_UI-Frame-InnerTopTile',be='_UI-Frame-InnerBotTile',
+ le='!UI-Frame-InnerLeftTile',re='!UI-Frame-InnerRightTile',
+}
 local METAL={
  tl='UI-Frame-Metal-CornerTopLeft',tr='UI-Frame-Metal-CornerTopRight',
  bl='UI-Frame-Metal-CornerBottomLeft',br='UI-Frame-Metal-CornerBottomRight',
@@ -18,6 +26,17 @@ local METAL={
  le='!UI-Frame-Metal-EdgeLeft',re='!UI-Frame-Metal-EdgeRight',
 }
 local BRONZE={.80,.64,.42}
+-- Polestar's WoW Forever look uses the client's actual Settings art, not
+-- the micro-menu bronze frame repeated behind every clickable button.
+local FOREVER_NAV={rest=nil,hover='Options_List_Hover',selected='Options_List_Active'}
+local FOREVER_TABS={
+ rest={'Options_Tab_Left','Options_Tab_Middle','Options_Tab_Right'},
+ selected={'Options_Tab_Active_Left','Options_Tab_Active_Middle','Options_Tab_Active_Right'},
+}
+local FOREVER_LIST='common-button-list-small'
+local FOREVER_LIST_HOVER='common-button-list-small-hover'
+local FOREVER_SLIDER={'Minimal_SliderBar_Left','_Minimal_SliderBar_Middle','Minimal_SliderBar_Right'}
+local FOREVER_THUMB='Minimal_SliderBar_Button'
 local EPS=.01
 local function paint(t,c,a)
  if t.SetColorTexture then t:SetColorTexture(c[1],c[2],c[3],a or 1)
@@ -51,6 +70,37 @@ local function simpleBorder(frame,shade)
   edges[#edges+1]=tex
  end
  return edges
+end
+
+-- Native inset corners and thin edges used by the Settings and sidebar.
+-- Corner art remains its original 6x6 size (only edges stretch), and is
+-- never tinted with the selected accent or duplicated when the skin changes.
+function chrome:ForeverInsetRim(host,inset)
+ if not host or not foreverClient() then return nil end
+ for _,name in pairs(INNER) do if not getAtlas(name) then return nil end end
+ local p={}
+ for key,name in pairs(INNER) do
+  local tx=host:CreateTexture(nil,'ARTWORK',nil,2)
+  tx:SetAtlas(name,false)
+  tx:SetVertexColor(1,1,1,1)
+  p[key]=tx
+ end
+ inset=inset or 0
+ local c=6
+ p.tl:SetPoint('TOPLEFT',host,'TOPLEFT',inset,-inset);p.tl:SetSize(c,c)
+ p.tr:SetPoint('TOPRIGHT',host,'TOPRIGHT',-inset,-inset);p.tr:SetSize(c,c)
+ p.bl:SetPoint('BOTTOMLEFT',host,'BOTTOMLEFT',inset,inset);p.bl:SetSize(c,c)
+ p.br:SetPoint('BOTTOMRIGHT',host,'BOTTOMRIGHT',-inset,inset);p.br:SetSize(c,c)
+ p.te:SetHeight(3);p.be:SetHeight(3);p.le:SetWidth(3);p.re:SetWidth(3)
+ p.te:SetPoint('TOPLEFT',p.tl,'TOPRIGHT');p.te:SetPoint('TOPRIGHT',p.tr,'TOPLEFT')
+ p.be:SetPoint('BOTTOMLEFT',p.bl,'BOTTOMRIGHT');p.be:SetPoint('BOTTOMRIGHT',p.br,'BOTTOMLEFT')
+ p.le:SetPoint('TOPLEFT',p.tl,'BOTTOMLEFT');p.le:SetPoint('BOTTOMLEFT',p.bl,'TOPLEFT')
+ p.re:SetPoint('TOPRIGHT',p.tr,'BOTTOMRIGHT');p.re:SetPoint('BOTTOMRIGHT',p.br,'TOPRIGHT')
+ local art={pieces=p,native=true}
+ function art:Show()for _,tx in pairs(p) do tx:Show() end end
+ function art:Hide()for _,tx in pairs(p) do tx:Hide() end end
+ art:Hide()
+ return art
 end
 
 -- The metallic top edge contains WoW Forever's *real* title-band art.
@@ -91,7 +141,8 @@ function chrome:ForeverRim(host,scale)
    local orientation=(key=='te' or key=='be') and 'horizontal'
     or (key=='le' or key=='re') and 'vertical' or nil
    p[key]=nativeTexture(rim,name,info[key],orientation)
-   p[key]:SetVertexColor(BRONZE[1],BRONZE[2],BRONZE[3],1)
+   -- Keep the source atlas colour, as Polestar does for WoW Forever.
+   p[key]:SetVertexColor(1,1,1,1)
   end
   rim.p=p
   local k=scale
@@ -108,7 +159,7 @@ function chrome:ForeverRim(host,scale)
    local tl,tr,bl,br=info.tl,info.tr,info.bl,info.br
    local left=math.min(tl.width*k,w/2+12.5*k)
    local right=math.min(tr.width*k,w/2+2.5*k)
-   local top=math.min(43*k,tl.height*k,h/2+13*k)
+   local top=math.min(tl.height*k,h/2+13*k)
    local bottom=math.min(bl.height*k,h+20.5*k-top)
    local spanX=math.max(0,w+15*k-left-right)
    local spanY=math.max(0,h+20.5*k-top-bottom)
@@ -118,24 +169,14 @@ function chrome:ForeverRim(host,scale)
    p.br:SetSize(right,bottom);uv(p.br,br,1-right/(br.width*k),1,1-bottom/(br.height*k),1)
    p.te:SetHeight(top);p.be:SetHeight(bottom)
    p.le:SetWidth(left);p.re:SetWidth(right)
-   -- Tiled edges use the actual native strip sizes rather than distorted corners.
+   -- Keep each edge inside its source ATLAS coordinates. Repeating the
+   -- entire sprite sheet (with U > 1) paints unrelated artwork at the corners.
+   -- These 1D pieces may stretch, but the four corners NEVER stretch.
    local te,be,le,re=info.te,info.be,info.le,info.re
-   if te.file or te.filename then
-    p.te:SetTexCoord(0,spanX/(te.width*k),te.topTexCoord or 0,
-     (te.topTexCoord or 0)+((te.bottomTexCoord or 1)-(te.topTexCoord or 0))*math.min(1,top/(te.height*k)))
-    p.be:SetTexCoord(0,spanX/(be.width*k),
-     (be.bottomTexCoord or 1)-((be.bottomTexCoord or 1)-(be.topTexCoord or 0))*math.min(1,bottom/(be.height*k)),be.bottomTexCoord or 1)
-    p.le:SetTexCoord(le.leftTexCoord or 0,
-     (le.leftTexCoord or 0)+((le.rightTexCoord or 1)-(le.leftTexCoord or 0))*math.min(1,left/(le.width*k)),0,spanY/(le.height*k))
-    p.re:SetTexCoord((re.rightTexCoord or 1)-((re.rightTexCoord or 1)-(re.leftTexCoord or 0))*math.min(1,right/(re.width*k)),
-     re.rightTexCoord or 1,0,spanY/(re.height*k))
-   else
-    -- Some older clients report atlases without a source file path.
-    uv(p.te,te,0,1,0,math.min(1,top/(te.height*k)))
-    uv(p.be,be,0,1,math.max(0,1-bottom/(be.height*k)),1)
-    uv(p.le,le,0,math.min(1,left/(le.width*k)),0,1)
-    uv(p.re,re,math.max(0,1-right/(re.width*k)),1,0,1)
-   end
+   uv(p.te,te,0,1,0,math.min(1,top/(te.height*k)))
+   uv(p.be,be,0,1,math.max(0,1-bottom/(be.height*k)),1)
+   uv(p.le,le,0,math.min(1,left/(le.width*k)),0,1)
+   uv(p.re,re,math.max(0,1-right/(re.width*k)),1,0,1)
    shown(p.te,spanX>EPS);shown(p.be,spanX>EPS)
    shown(p.le,spanY>EPS);shown(p.re,spanY>EPS)
   end
@@ -271,6 +312,123 @@ local function panelButtonArt(button)
  return art
 end
 
+-- Three-piece Blizzard atlas control; only the middle stretches. The atlas
+-- queries come from WoW Forever itself and work without Polestar installed.
+-- Texture regions sit on the Button (not an overlay Frame), below its text.
+local function hasAtlasSet(names)
+ for _,name in ipairs(names) do if not getAtlas(name) then return false end end
+ return true
+end
+local function foreverTriplet(owner,names,cap,artHeight,placement)
+ if not hasAtlasSet(names) then return nil end
+ local art={pieces={}}
+ for i=1,3 do art.pieces[i]=owner:CreateTexture(nil,'ARTWORK',nil,2) end
+ local p=art.pieces
+ p[1]:SetPoint('LEFT',owner,'LEFT',3,0)
+ p[3]:SetPoint('RIGHT',owner,'RIGHT',-3,0)
+ p[2]:SetPoint('TOPLEFT',p[1],'TOPRIGHT');p[2]:SetPoint('BOTTOMRIGHT',p[3],'BOTTOMLEFT')
+ function art:Paint(variant)
+  local current=variant or names
+  for i,t in ipairs(p) do
+   local n=current[i]
+   t:SetAtlas(n,false)
+   -- These are three different atlas entries, so no frame-sized UV stretch.
+   t:SetVertexColor(1,1,1,1)
+  end
+ end
+ function art:Show()for _,t in ipairs(p) do t:Show() end end
+ function art:Hide()for _,t in ipairs(p) do t:Hide() end end
+ local function layout(_,w,h)
+  if type(w)~='number' or w<=0 then return end
+  local hh=math.min(artHeight,math.max(15,(h or artHeight)-2))
+  local cw=math.min(cap,math.max(2,(w-6)/2))
+  for _,t in ipairs(p) do t:SetHeight(hh) end
+  p[1]:SetWidth(cw);p[3]:SetWidth(cw)
+  if placement=='bottom' then
+   -- Tabs sit on the Settings strip's edge, not in the middle of the row.
+   p[1]:ClearAllPoints();p[3]:ClearAllPoints()
+   p[1]:SetPoint('BOTTOMLEFT',owner,'BOTTOMLEFT',3,1)
+   p[3]:SetPoint('BOTTOMRIGHT',owner,'BOTTOMRIGHT',-3,1)
+  end
+  art.width,art.height,art.cap=w,hh,cw
+ end
+ if owner.HookScript then owner:HookScript('OnSizeChanged',layout) end
+ if owner.GetWidth and owner.GetHeight then layout(owner,owner:GetWidth(),owner:GetHeight()) end
+ art:Paint(names);art:Hide()
+ return art
+end
+local function foreverListButton(owner)
+ if not (getAtlas(FOREVER_LIST) and getAtlas(FOREVER_LIST_HOVER)) then return nil end
+ local a=foreverTriplet(owner,{FOREVER_LIST,FOREVER_LIST,FOREVER_LIST},14,26)
+ if not a then return nil end
+ -- Slice the source atlas's two 14-unit caps instead of stretching them.
+ function a:Paint(hovered)
+  local atlas=hovered and FOREVER_LIST_HOVER or FOREVER_LIST
+  local info=getAtlas(atlas)
+  if not info then return end
+  local cap=math.min(14/info.width,.45)
+  for i,t in ipairs(self.pieces) do t:SetAtlas(atlas,false) end
+  uv(self.pieces[1],info,0,cap,0,1)
+  uv(self.pieces[2],info,cap,1-cap,0,1)
+  uv(self.pieces[3],info,1-cap,1,0,1)
+  if hovered then
+   for _,t in ipairs(self.pieces) do t:SetVertexColor(1,1,1,1) end
+  else
+   for _,t in ipairs(self.pieces) do t:SetVertexColor(.95,.95,.94,1) end
+  end
+ end
+ a:Paint(false)
+ return a
+end
+local function foreverNavButton(owner)
+ if not (getAtlas(FOREVER_NAV.hover) and getAtlas(FOREVER_NAV.selected)) then return nil end
+ local tx=owner:CreateTexture(nil,'ARTWORK',nil,2)
+ tx:SetPoint('LEFT',owner,'LEFT',6,0)
+ tx:SetPoint('RIGHT',owner,'RIGHT',-6,0)
+ tx:SetHeight(22)
+ tx:Hide()
+ local a={texture=tx}
+ function a:Paint(selected,hovered)
+  if selected or hovered then
+   tx:SetAtlas(selected and FOREVER_NAV.selected or FOREVER_NAV.hover,false)
+   tx:SetVertexColor(1,1,1,1)
+   tx:Show()
+  else tx:Hide() end
+ end
+ function a:Hide()tx:Hide() end
+ function a:Show()tx:Show() end
+ return a
+end
+local function foreverTabButton(owner)
+ if not (hasAtlasSet(FOREVER_TABS.rest) and hasAtlasSet(FOREVER_TABS.selected)) then return nil end
+ local a=foreverTriplet(owner,FOREVER_TABS.rest,7,23,'bottom')
+ if not a then return nil end
+ function a:Paint(selected,hovered)
+  -- Hover uses the game's selected-tab image, slightly muted until clicked.
+  local lit=selected or hovered
+  local atlas=lit and FOREVER_TABS.selected or FOREVER_TABS.rest
+  for i,t in ipairs(self.pieces) do t:SetAtlas(atlas[i],false) end
+  local h=lit and 26 or 23
+  self.height=h
+  for _,t in ipairs(self.pieces) do
+   t:SetHeight(h)
+   t:SetVertexColor(1,selected and 1 or hovered and .91 or 1,
+    selected and 1 or hovered and .77 or 1,1)
+  end
+ end
+ a:Paint(false)
+ return a
+end
+local function foreverMinimalTrack(host)
+ if not hasAtlasSet(FOREVER_SLIDER) then return nil end
+ local a=foreverTriplet(host,FOREVER_SLIDER,11,17)
+ if not a then return nil end
+ -- Track endpoints must meet the real thumb: the native bar is 17px tall.
+ -- Both ends stay at 11px while only the 1px middle scales with width.
+ a:Show()
+ return a
+end
+
 local function refreshButtonState(button)
  local style=button._shaaenNativeStyle
  if style~='forever' and style~='blizzard' then return end
@@ -281,7 +439,29 @@ local function refreshButtonState(button)
  end
  local pressed=button._shaaenNativeDown and enabled
  local hovered=button._shaaenNativeHover and enabled
- if button._shaaenButtonUsesForeverAtlas then
+ local surfaceArt=button._shaaenForeverSurfaceArt
+ if surfaceArt then
+  if style=='forever' and (hovered or button._shaaenChromeSelected) then surfaceArt:Show()
+  else surfaceArt:Hide() end
+ end
+ if button._shaaenChromeSurface then return end
+ local polestar=button._shaaenPolestarButtonArt
+ if style=='forever' and polestar then
+  if polestar.kind=='navigation' then
+   polestar:Paint(button._shaaenChromeSelected,hovered)
+  elseif polestar.kind=='tab' then
+   polestar:Paint(button._shaaenChromeSelected,hovered)
+   polestar:Show()
+  else
+   polestar:Paint(hovered or pressed or button._shaaenChromeSelected)
+   polestar:Show()
+   if not enabled then
+    for _,t in ipairs(polestar.pieces) do t:SetVertexColor(.48,.48,.48,1) end
+   elseif pressed then
+    for _,t in ipairs(polestar.pieces) do t:SetVertexColor(.75,.75,.75,1) end
+   end
+  end
+ elseif button._shaaenButtonUsesForeverAtlas then
   local art=button._shaaenForeverButtonArt
   if art and art.pieces then
    local c=not enabled and {.42,.35,.28}
@@ -331,14 +511,30 @@ function chrome:SkinButton(button,style)
  local h=button.GetHeight and button:GetHeight() or 0
  local w=button.GetWidth and button:GetWidth() or 0
  local surface=role=='surface' or role=='swatch' or h>65
- button._shaaenNativeStyle=(style=='modern' or surface) and 'modern' or style
+ button._shaaenNativeStyle=style
+ button._shaaenChromeSurface=surface
  if style=='modern' or surface then
   shown(tx,false);shown(bg,true);shown(stripe,true)
   if button._shaaenForeverButtonArt then button._shaaenForeverButtonArt:Hide() end
+  if button._shaaenPolestarButtonArt then button._shaaenPolestarButtonArt:Hide() end
   if button._shaaenClassicButtonArt then button._shaaenClassicButtonArt:Hide() end
-  -- This addon creates its own button art and hover effects. Never call
-  -- SetPushedTexture(nil) / SetHighlightTexture(nil): WoW Forever requires
-  -- a valid texture asset and throws a Lua error even on plain Buttons.
+  -- Appearance preview cards and accent chips are large click surfaces, not
+  -- short buttons: use the REAL native inner-panel corners on hover/selection
+  -- rather than stretching a 26px button image over a 215px card.
+  if style=='forever' and surface and foreverClient() then
+   if not button._shaaenForeverSurfaceArt then
+    button._shaaenForeverSurfaceArt=self:ForeverInsetRim(button,2)
+   end
+   bindButtonState(button)
+   refreshButtonState(button)
+   if button._skinHover and button._shaaenForeverSurfaceArt then
+    button._skinHover:SetAlpha(0);button._skinHover:Hide()
+   elseif button._skinHover then button._skinHover:Show() end
+  else
+   if button._shaaenForeverSurfaceArt then button._shaaenForeverSurfaceArt:Hide() end
+   if button._skinHover then button._skinHover:Show() end
+  end
+  -- Never call SetPushedTexture(nil) or SetHighlightTexture(nil) on Forever.
   return
  end
  if not tx then
@@ -351,8 +547,23 @@ function chrome:SkinButton(button,style)
  -- stretches only its middle strips, never the atlas corners.
  local native=style=='forever' and foreverClient() and getAtlas(FOREVER_BOX)
  local useFrame=type(native)=='table'
- if useFrame then
-  paint(tx,{.105,.075,.047},.98)
+ local polestar
+ if style=='forever' and foreverClient() then
+  if not button._shaaenPolestarButtonArt then
+   if role=='navigation' then polestar=foreverNavButton(button)
+   elseif role=='tab' then polestar=foreverTabButton(button)
+   else polestar=foreverListButton(button) end
+   if polestar then polestar.kind=role or 'action';button._shaaenPolestarButtonArt=polestar end
+  else polestar=button._shaaenPolestarButtonArt end
+ end
+ if polestar then
+  paint(tx,{.074,.076,.079},role=='navigation' and .2 or .85)
+  if button._shaaenForeverButtonArt then button._shaaenForeverButtonArt:Hide() end
+  if button._shaaenClassicButtonArt then button._shaaenClassicButtonArt:Hide() end
+  polestar:Show()
+  button._shaaenButtonUsesForeverAtlas=false
+ elseif useFrame then
+  paint(tx,{.072,.073,.075},.98)
   if not button._shaaenForeverButtonArt then
    button._shaaenForeverButtonArt=foreverButtonFrame(button,native)
   end
@@ -360,12 +571,13 @@ function chrome:SkinButton(button,style)
   if button._shaaenClassicButtonArt then button._shaaenClassicButtonArt:Hide() end
   button._shaaenButtonUsesForeverAtlas=true
  else
-  paint(tx,style=='forever' and {.12,.075,.043} or {.18,.12,.064},.85)
+  paint(tx,style=='forever' and {.085,.087,.09} or {.18,.12,.064},.85)
   if not button._shaaenClassicButtonArt then
    button._shaaenClassicButtonArt=panelButtonArt(button)
   end
   button._shaaenClassicButtonArt:Show()
   if button._shaaenForeverButtonArt then button._shaaenForeverButtonArt:Hide() end
+  if button._shaaenPolestarButtonArt then button._shaaenPolestarButtonArt:Hide() end
   button._shaaenButtonUsesForeverAtlas=false
  end
  shown(bg,false);shown(stripe,false);shown(tx,true)
@@ -373,11 +585,12 @@ function chrome:SkinButton(button,style)
  -- Do not clear Button state textures using nil; it is an invalid asset in
  -- WoW Forever. These plain addon buttons have no state textures to clear.
  -- Stop the old Modern hover from tinting through native textured buttons.
- if button._skinHover then button._skinHover:SetAlpha(0) end
+ if button._skinHover then button._skinHover:SetAlpha(0);button._skinHover:Hide() end
  bindButtonState(button)
  refreshButtonState(button)
 end
 function chrome:SkinFrameButton(button,style) self:SkinButton(button,style) end
+function chrome:UpdateButtonState(button) if button then refreshButtonState(button) end end
 
 -- Native ON/OFF switches share the same 68x24 geometry on every look.
 -- Skin the TRACK (never the parent clickable row): the ON/OFF text remains
@@ -387,6 +600,7 @@ function chrome:SkinSwitch(track,background,knob,state,style,on,skin)
  style=(style=='forever' or style=='blizzard') and style or 'modern'
  if style=='modern' then
   if track._shaaenForeverSwitch then track._shaaenForeverSwitch:Hide() end
+  if track._shaaenPolestarSwitch then track._shaaenPolestarSwitch:Hide() end
   if track._shaaenClassicSwitch then track._shaaenClassicSwitch:Hide() end
   background:Show()
   paint(background,on and skin.accent or {.26,.30,.37})
@@ -395,8 +609,21 @@ function chrome:SkinSwitch(track,background,knob,state,style,on,skin)
   return
  end
  local useForever=style=='forever' and foreverClient() and getAtlas(FOREVER_BOX)
+ local polestar=style=='forever' and foreverClient() and hasAtlasSet(FOREVER_SLIDER)
+  and getAtlas(FOREVER_THUMB)
  local art
- if useForever then
+ if polestar then
+  if not track._shaaenPolestarSwitch then
+   track._shaaenPolestarSwitch=foreverMinimalTrack(track)
+  end
+  art=track._shaaenPolestarSwitch
+  if track._shaaenForeverSwitch then track._shaaenForeverSwitch:Hide() end
+  if track._shaaenClassicSwitch then track._shaaenClassicSwitch:Hide() end
+  art:Show()
+  for _,region in ipairs(art.pieces) do
+   region:SetVertexColor(on and 1 or .73,on and .96 or .75,on and .88 or .74,1)
+  end
+ elseif useForever then
   if not track._shaaenForeverSwitch then
    track._shaaenForeverSwitch=foreverButtonFrame(track,useForever)
   end
@@ -406,6 +633,7 @@ function chrome:SkinSwitch(track,background,knob,state,style,on,skin)
    region:SetVertexColor(on and 1 or .59,on and .83 or .54,on and .58 or .48,1)
   end
  else
+  if track._shaaenPolestarSwitch then track._shaaenPolestarSwitch:Hide() end
   if not track._shaaenClassicSwitch then
    track._shaaenClassicSwitch=panelButtonArt(track)
   end
@@ -417,7 +645,8 @@ function chrome:SkinSwitch(track,background,knob,state,style,on,skin)
  background:Hide()
  art:Show()
  -- Stock slider thumb is valid on Classic/Forever and looks like Blizzard.
- knob:SetTexture('Interface\\Buttons\\UI-SliderBar-Button-Horizontal')
+ if polestar and knob.SetAtlas then knob:SetAtlas(FOREVER_THUMB,false);knob:SetSize(20,19)
+ else knob:SetTexture('Interface\\Buttons\\UI-SliderBar-Button-Horizontal') end
  if knob.SetTexCoord then knob:SetTexCoord(0,1,0,1) end
  if knob.SetVertexColor then
   if style=='forever' then knob:SetVertexColor(1,.79,.51,1)
@@ -460,15 +689,51 @@ function chrome:SkinSlider(slider,track,style,modernColor)
  if style=='modern' then
   parts.host:Hide()
   if parts.forever then parts.forever:Hide() end
+  if parts.polestarTrack then parts.polestarTrack:Hide() end
+  local thumb=slider.GetThumbTexture and slider:GetThumbTexture()
+  -- Modern uses one compact, flat square: no nested inset, rim or shadow.
+  -- Hide the legacy accent inset when re-skinning an existing slider.
+  if parts.modernInset then parts.modernInset:Hide() end
+  if thumb and thumb.SetTexture then
+   thumb:SetTexture('Interface\\Buttons\\WHITE8X8')
+   if thumb.SetTexCoord then thumb:SetTexCoord(0,1,0,1) end
+   if thumb.SetSize then thumb:SetSize(15,15) end
+   if thumb.SetVertexColor then thumb:SetVertexColor(.94,.96,1,1) end
+  end
   track:Show()
   paint(track,modernColor or {.30,.35,.41})
   if track.SetHeight then track:SetHeight(parts.height>0 and parts.height or 4) end
   return
  end
+ if parts.modernInset then parts.modernInset:Hide() end
  local height=math.max(10,math.min(16,slider:GetHeight() or 16))
  parts.host:SetHeight(height)
  local isForever=style=='forever' and foreverClient()
  local atlas=isForever and getAtlas(FOREVER_BOX) or nil
+ local minimal=isForever and hasAtlasSet(FOREVER_SLIDER) and getAtlas(FOREVER_THUMB)
+ if minimal then
+  if not parts.polestarTrack then parts.polestarTrack=foreverMinimalTrack(parts.host) end
+  if parts.polestarTrack then
+   -- Polestar follows the Forever client's MinimalSliderWithSteppers art.
+   -- Do not use the classic slider border or micro-menu bezel here.
+   if parts.host.SetBackdrop then pcall(parts.host.SetBackdrop,parts.host,{}) end
+   if parts.forever then parts.forever:Hide() end
+   parts.host:SetHeight(17)
+   parts.polestarTrack:Show()
+   parts.host:Show();track:Hide()
+   local thumb=slider.GetThumbTexture and slider:GetThumbTexture()
+   if thumb and thumb.SetAtlas then thumb:SetAtlas(FOREVER_THUMB,false);thumb:SetSize(20,19) end
+   return
+  end
+ end
+ if parts.polestarTrack then parts.polestarTrack:Hide() end
+ local thumb=slider.GetThumbTexture and slider:GetThumbTexture()
+ if thumb and thumb.SetTexture then
+  thumb:SetTexture('Interface\\Buttons\\UI-SliderBar-Button-Horizontal')
+  if thumb.SetTexCoord then thumb:SetTexCoord(0,1,0,1) end
+  if thumb.SetSize then thumb:SetSize(20,23) end
+  if thumb.SetVertexColor then thumb:SetVertexColor(1,1,1,1) end
+ end
  -- The stock slider backdrop uses an 8px repeating tile and native 8px
  -- edge. Forever uses the same fill beneath its own bronze metal trim.
  local backdrop={bgFile=SLIDER_BG,tile=true,tileSize=8,
@@ -502,6 +767,26 @@ function chrome:SkinSlider(slider,track,style,modernColor)
  -- can move freely above the background (all three appearance styles).
 end
 
+-- FRAME's vertical content scrollbar is also a slider button. Preserve the
+-- client's original vertical art in the two native looks; Modern gets the
+-- same crisp square button as the horizontal sliders.
+function chrome:SkinVerticalThumb(slider,style)
+ if not slider or not slider.GetThumbTexture then return end
+ local thumb=slider:GetThumbTexture()
+ if not thumb or not thumb.SetTexture then return end
+ if style=='modern' or (style~='forever' and style~='blizzard') then
+  thumb:SetTexture('Interface\\Buttons\\WHITE8X8')
+  if thumb.SetTexCoord then thumb:SetTexCoord(0,1,0,1) end
+  -- Single unbordered square, slightly smaller than the native thumb.
+  thumb:SetSize(13,13)
+  if thumb.SetVertexColor then thumb:SetVertexColor(.93,.95,.99,1) end
+ else
+  thumb:SetTexture('Interface\\Buttons\\UI-SliderBar-Button-Vertical')
+  thumb:SetSize(16,28)
+  if thumb.SetVertexColor then thumb:SetVertexColor(1,1,1,1) end
+ end
+end
+
 -- FRAME panel backgrounds and dropdowns must not stay visibly modern.
 function chrome:SkinPanelTexture(texture,style)
  if not texture or not texture.SetTexture then return end
@@ -511,7 +796,7 @@ function chrome:SkinPanelTexture(texture,style)
  elseif style=='forever' then
   -- Forever insets stay dark, not Classic Dialog parchment. The outer window
   -- and menu tabs supply the actual client-sourced bronze metal artwork.
-  paint(texture,{.105,.075,.045},.95)
+  paint(texture,{.103,.106,.112},.98)
  end
 end
 
@@ -528,6 +813,33 @@ function chrome:Apply(window,style,parts)
   -- The settings strip is inset into native panel artwork in the two classic looks.
   if parts.settingsBar then
    cache.settingsRim=self:ClassicRim(parts.settingsBar,.37)
+   cache.foreverSettingsInset=self:ForeverInsetRim(parts.settingsBar,1)
+  end
+  cache.sidebarPanel=CreateFrame('Frame',nil,window)
+  cache.sidebarPanel:SetPoint('TOPLEFT',window,'TOPLEFT',6,-76)
+  cache.sidebarPanel:SetPoint('BOTTOMLEFT',window,'BOTTOMLEFT',6,6)
+  cache.sidebarPanel:SetWidth(178)
+  cache.sidebarPanel:EnableMouse(false)
+  if cache.sidebarPanel.SetFrameLevel and window.GetFrameLevel then
+   cache.sidebarPanel:SetFrameLevel(window:GetFrameLevel())
+  end
+  cache.foreverSidebarInset=self:ForeverInsetRim(cache.sidebarPanel,0)
+  cache.foreverStreak=window:CreateTexture(nil,'BORDER',nil,1)
+  cache.foreverStreak:SetPoint('TOPLEFT',window,'TOPLEFT',30,-16)
+  cache.foreverStreak:SetPoint('TOPRIGHT',window,'TOPRIGHT',-30,-16)
+  cache.foreverStreak:SetHeight(32)
+  if foreverClient() and getAtlas('_UI-Frame-TopTileStreaks') then
+   cache.foreverStreak:SetAtlas('_UI-Frame-TopTileStreaks',false)
+  else cache.foreverStreak:SetTexture('Interface\\Buttons\\WHITE8X8') end
+  cache.foreverStreak:SetVertexColor(1,1,1,.29)
+  cache.settingsDivider=parts.settingsBar and parts.settingsBar:CreateTexture(nil,'BORDER') or nil
+  if cache.settingsDivider then
+   cache.settingsDivider:SetPoint('BOTTOMLEFT',parts.settingsBar,'BOTTOMLEFT',0,0)
+   cache.settingsDivider:SetPoint('BOTTOMRIGHT',parts.settingsBar,'BOTTOMRIGHT',0,0)
+   cache.settingsDivider:SetHeight(2)
+   if foreverClient() and getAtlas('Options_HorizontalDivider') then
+    cache.settingsDivider:SetAtlas('Options_HorizontalDivider',false)
+   else cache.settingsDivider:SetColorTexture(.54,.46,.30,.8) end
   end
   window._shaaenAppearanceChrome=cache
  end
@@ -535,10 +847,20 @@ function chrome:Apply(window,style,parts)
  shown(cache.classic,style=='blizzard')
  shown(cache.header,style=='blizzard')
  shown(cache.settingsRim,style=='blizzard')
+ if cache.foreverSettingsInset then
+  if style=='forever' then cache.foreverSettingsInset:Show()
+  else cache.foreverSettingsInset:Hide() end
+ end
+ if cache.foreverSidebarInset then
+  if style=='forever' then cache.foreverSidebarInset:Show()
+  else cache.foreverSidebarInset:Hide() end
+ end
+ shown(cache.foreverStreak,style=='forever')
+ shown(cache.settingsDivider,style=='forever')
  if style=='forever' then
   -- The actual WoW Forever window chrome is the metal atlas, not dialog art.
-  paint(parts.windowBG,{.065,.047,.034},.99)
-  paint(parts.sidebar,{.11,.073,.043},.95)
+  paint(parts.windowBG,{.061,.062,.066},.99)
+  paint(parts.sidebar,{.089,.091,.096},.97)
  elseif style=='blizzard' then
   parts.windowBG:SetTexture(DIALOG_BG)
   parts.windowBG:SetVertexColor(.69,.58,.40,.98)
@@ -550,24 +872,66 @@ end
 
 function chrome:DrawPreview(host,style)
  local bg=host:CreateTexture(nil,'BACKGROUND');bg:SetAllPoints(host)
- if style=='forever' then paint(bg,{.075,.050,.037})
+ if style=='forever' then paint(bg,{.065,.066,.070})
  else bg:SetTexture(DIALOG_BG);bg:SetVertexColor(.70,.56,.34,1) end
  local sidebar=host:CreateTexture(nil,'BORDER')
  sidebar:SetPoint('TOPLEFT',host,'TOPLEFT',6,-8)
  sidebar:SetPoint('BOTTOMLEFT',host,'BOTTOMLEFT',6,8);sidebar:SetWidth(32)
- paint(sidebar,style=='forever' and {.12,.075,.05} or {.26,.18,.09})
+ paint(sidebar,style=='forever' and {.095,.097,.100} or {.26,.18,.09})
  for i=1,3 do
   local nav=host:CreateTexture(nil,'ARTWORK');nav:SetSize(25,6)
   nav:SetPoint('TOPLEFT',host,'TOPLEFT',9,-21-(i-1)*15)
-  nav:SetTexture(BUTTON_UP)
-  nav:SetVertexColor(style=='forever' and .77 or 1,.80,.62,1)
   local row=host:CreateTexture(nil,'ARTWORK')
   row:SetPoint('TOPLEFT',host,'TOPLEFT',47,-19-(i-1)*18)
   row:SetPoint('TOPRIGHT',host,'TOPRIGHT',-13,-19-(i-1)*18)
-  row:SetHeight(13);row:SetTexture(BUTTON_UP)
-  row:SetVertexColor(style=='forever' and .77 or 1,.77,.58,1)
+  row:SetHeight(13)
+  if style=='forever' and foreverClient() then
+   if getAtlas(i==1 and 'Options_List_Active' or 'Options_List_Hover') then
+    nav:SetAtlas(i==1 and 'Options_List_Active' or 'Options_List_Hover',false)
+   else paint(nav,{.54,.48,.34},i==1 and 1 or .45) end
+   if getAtlas('common-button-list-small') then
+    row:SetAtlas('common-button-list-small',false)
+   else paint(row,{.24,.25,.26}) end
+  else
+   nav:SetTexture(BUTTON_UP);nav:SetVertexColor(1,.80,.62,1)
+   row:SetTexture(BUTTON_UP);row:SetVertexColor(1,.77,.58,1)
+  end
  end
- if style=='forever' then self:ForeverRim(host,.31):Show()
+ if style=='forever' then
+  local title=host:CreateTexture(nil,'ARTWORK')
+  title:SetPoint('TOPLEFT',host,'TOPLEFT',42,-7)
+  title:SetPoint('TOPRIGHT',host,'TOPRIGHT',-11,-7)
+  title:SetHeight(8)
+  if foreverClient() and getAtlas('Options_HorizontalDivider') then
+   title:SetAtlas('Options_HorizontalDivider',false)
+  else paint(title,{.70,.57,.34}) end
+  -- Settings tab and slider inside the thumbnail use the same Forever
+  -- atlas kit as the real controls; previews are not combat-text graphics.
+  local tab=host:CreateTexture(nil,'ARTWORK',nil,3)
+  tab:SetPoint('TOPLEFT',host,'TOPLEFT',49,-8)
+  tab:SetSize(49,12)
+  if foreverClient() and getAtlas('Options_Tab_Active_Middle') then
+   tab:SetAtlas('Options_Tab_Active_Middle',false)
+  else paint(tab,{.50,.43,.32}) end
+  local bar=CreateFrame('Frame',nil,host)
+  bar:SetPoint('BOTTOMLEFT',host,'BOTTOMLEFT',50,9)
+  bar:SetPoint('BOTTOMRIGHT',host,'BOTTOMRIGHT',-14,9)
+  bar:SetHeight(17)
+  local a=foreverClient() and foreverMinimalTrack(bar)
+  if a then
+   a:Show()
+   if getAtlas(FOREVER_THUMB) then
+    local thumb=bar:CreateTexture(nil,'ARTWORK',nil,4)
+    thumb:SetAtlas(FOREVER_THUMB,false)
+    thumb:SetSize(16,16)
+    thumb:SetPoint('CENTER',bar,'CENTER',5,0)
+   end
+  else
+   local generic=bar:CreateTexture(nil,'ARTWORK')
+   generic:SetAllPoints(bar)
+   paint(generic,{.44,.41,.35})
+  end
+  self:ForeverRim(host,.31):Show()
  else self:ClassicRim(host,.31):Show() end
 end
 return chrome

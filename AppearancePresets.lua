@@ -5,7 +5,7 @@ local appearance = {}
 
 appearance.Order = {
  {key='modern',title='MODERN',caption='Default ShaaenFCT settings window',image='AppearanceModern.tga'},
- {key='forever',title='WOW FOREVER',caption='Native bronze metal and Forever window art',image='AppearanceForever.tga'},
+ {key='forever',title='WOW FOREVER',caption='WoW Forever style',image='AppearanceForever.tga'},
  {key='blizzard',title='CLASSIC BLIZZARD',caption='Native Blizzard dialog and panel buttons',image='AppearanceBlizzard.tga'},
 }
 appearance.Accents = {
@@ -20,8 +20,8 @@ appearance.Accents = {
 -- AppearanceChrome.lua: palette changes alone cannot make a native WoW UI.
 local looks = {
  forever = {
-  window={.075,.050,.037},sidebar={.105,.068,.045},button={.166,.109,.068},
-  hover={.48,.29,.12},border={.77,.57,.30},
+  window={.072,.075,.078},sidebar={.101,.103,.108},button={.152,.154,.159},
+  hover={.30,.31,.33},border={.80,.68,.44},
  },
  blizzard = {
   window={.097,.079,.063},sidebar={.147,.117,.086},button={.240,.171,.098},
@@ -368,6 +368,9 @@ function appearance:Build(parent,db,api)
   for _,item in ipairs(cards) do
    local active=db.uiAppearancePreset==item.key
    local pending=db.pendingAppearancePreset==item.key and not active
+   item.frame._shaaenChromeSelected=active or pending
+   local chrome=_G.ShaaenFCTAppearanceChrome
+   if chrome and chrome.UpdateButtonState then chrome:UpdateButtonState(item.frame) end
    item.action.caption:SetText(active and 'IN USE' or pending and 'RELOAD UI' or 'APPLY')
    item.action:SetEnabled(not active)
    api.tint(item.frame._skinStripe,(active or pending) and skin.accent or {.30,.35,.42})
@@ -377,6 +380,9 @@ function appearance:Build(parent,db,api)
   end
   for _,item in ipairs(accents) do
    local active=db.uiColorStyle==item.key
+   item.frame._shaaenChromeSelected=active
+   local chrome=_G.ShaaenFCTAppearanceChrome
+   if chrome and chrome.UpdateButtonState then chrome:UpdateButtonState(item.frame) end
    local color=api.colors[item.key].accent
    api.tint(item.swatch,color)
    api.tint(item.frame._skinStripe,active and skin.accent or {.30,.35,.42})

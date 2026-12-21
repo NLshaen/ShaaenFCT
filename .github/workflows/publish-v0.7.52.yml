@@ -1,0 +1,79 @@
+name: Publish ShaaenFCT v0.7.52
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v0.7.52.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: shaaenfct-publish-v0.7.52
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'NLshaen/ShaaenFCT'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify installable archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -qx '## Version: 0.7.52' ShaaenFCT.toc
+          grep -qx '## Interface: 16001' ShaaenFCT.toc
+          mkdir -p staging/ShaaenFCT
+          while IFS= read -r source; do
+            test -f "$source" || { echo "Missing addon file: $source" >&2; exit 1; }
+            cp --parents "$source" staging/ShaaenFCT/
+          done < <(grep -E '^[A-Za-z0-9_./-]+\.lua$' ShaaenFCT.toc)
+          cp ShaaenFCT.toc README.md README.txt staging/ShaaenFCT/
+          cp -a Fonts/. staging/ShaaenFCT/Fonts/
+          cp -a Textures staging/ShaaenFCT/
+          (cd staging && zip -qr ../ShaaenFCT_v0.7.52.zip ShaaenFCT)
+          unzip -t ShaaenFCT_v0.7.52.zip
+          unzip -p ShaaenFCT_v0.7.52.zip ShaaenFCT/ShaaenFCT.toc | grep -qx '## Version: 0.7.52'
+          for file in Core.lua AppearancePresets.lua AppearanceChrome.lua MotionScatter.lua NextSwingParts.lua FrameManager.lua; do
+            unzip -Z1 ShaaenFCT_v0.7.52.zip | grep -qx "ShaaenFCT/$file"
+          done
+      - name: Create tag and release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > release-notes.md <<'NOTES'
+          ## ShaaenFCT v0.7.52 — Appearance and Frame UI refinement
+          - Modern sliders use small, square, flat knobs (15px horizontal and 13px for scrollbars) without borders or shadows.
+          - Improved WoW Forever native appearance based on Blizzard atlas art: metal corners, hover states, tabs and controls inspired by the Polestar look.
+          - Reworked Frame Style typography with per-channel font shadow, opacity (30–100%) and text size (18–100px), applied to combat text and previews.
+          - Clearer Frame Settings, Anchors and Global section headings, and consistent sliders and appearance preset text.
+          - Preserved animation Spread per style, centered Overkill, reload controls and previous combat text fixes from v0.7.51.
+
+          Tested with automated Lua checks. Live client verification remains recommended.
+
+          **Install:** Extract `ShaaenFCT/` into `Interface/AddOns/`, then `/reload`.
+          NOTES
+          if gh release view v0.7.52 --repo NLshaen/ShaaenFCT >/dev/null 2>&1; then
+            echo 'Release v0.7.52 already exists: preserving the published release and its tag.'
+          else
+            gh release create v0.7.52 ShaaenFCT_v0.7.52.zip \
+              --repo NLshaen/ShaaenFCT --target "$GITHUB_SHA" \
+              --title 'ShaaenFCT_v0.7.52' --notes-file release-notes.md --latest
+          fi
+      - name: Link commits in the release changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/update_release_notes.py v0.7.52
+      - name: Trigger Discord notification and CurseForge upload
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run discord-release.yml --repo NLshaen/ShaaenFCT --ref main --field tag=v0.7.52
+          gh workflow run publish-curseforge.yml --repo NLshaen/ShaaenFCT --ref main --field tag=v0.7.52

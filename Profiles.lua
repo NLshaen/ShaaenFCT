@@ -10,6 +10,7 @@ local frameFields={x={-1500,1500},y={-1000,1000},scale={.5,2},
  animationPreset='preset',}
 local styleFields={opacity={.3,1},width={100,460},height={28,180},
  backgroundEnabled='boolean',borderEnabled='boolean',fontOutline='boolean',
+ fontShadow='boolean',fontOpacity={.3,1},fontTextSize={18,100},
  viewXPText='boolean',viewMoneyText='boolean',viewReputationText='boolean',viewCombatText='boolean'}
 local presets={global=true,arc=true,popup=true,float=true,bounce=true,pow=true}
 local directions={left=true,right=true,alternate=true,random=true}

@@ -6,12 +6,12 @@ local function tint(tx,r,g,b)
  if tx.SetColorTexture then tx:SetColorTexture(r,g,b,1)
  else tx:SetTexture('Interface\\Buttons\\WHITE8X8');tx:SetVertexColor(r,g,b,1) end
 end
-local function caption(parent,content,size)
+local function caption(parent,content,size,role)
  local fs=parent:CreateFontString(nil,'OVERLAY')
  fs:SetFont('Fonts\\ARIALN.TTF',size or 12,
   type(_G.shaaenFCTDB)=='table' and _G.shaaenFCTDB.outline and 'OUTLINE' or '')
  fs:SetText(content);fs:SetTextColor(.93,.93,.96)
- if manager.StyleText then manager:StyleText(fs,(size or 12)>15 and 'title' or 'normal',size or 12) end
+ if manager.StyleText then manager:StyleText(fs,role or ((size or 12)>15 and 'title' or 'normal'),size or 12) end
  return fs
 end
 local function button(parent,name,x,y,w,h,callback,selected)
@@ -40,8 +40,8 @@ end
 function manager:BuildGlobalOptions(pane)
  if not pane or pane._shaaenBuilt then return end
  pane._shaaenBuilt=true
- local head=caption(pane,'GLOBAL FRAME STYLE ACTIONS',17)
- head:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-282)
+ local head=caption(pane,'FRAME GLOBAL ACTIONS',13,'accent')
+ head:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-272)
  local detail=caption(pane,'Settings are stored individually for all five frames.',12)
  detail:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-316)
  local label=caption(pane,'SOURCE STYLE: DAMAGE DEAL FRAME',13)

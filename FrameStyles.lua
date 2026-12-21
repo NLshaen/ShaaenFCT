@@ -87,8 +87,9 @@ function manager:BuildStyleOptions(pane)
   local track=bar:CreateTexture(nil,'BACKGROUND')
   track:SetPoint('LEFT',bar,'LEFT',0,0);track:SetPoint('RIGHT',bar,'RIGHT',0,0)
   track:SetHeight(4);tint(track,{.36,.38,.43})
-  if manager.StyleSlider then manager:StyleSlider(track,true,bar) end
   bar:SetThumbTexture('Interface\\Buttons\\UI-SliderBar-Button-Horizontal')
+  -- The thumb must exist before StyleSlider applies the active appearance.
+  if manager.StyleSlider then manager:StyleSlider(track,true,bar) end
   local readout=caption(pane,'',11,{1,.69,.35})
   readout:SetPoint('TOPLEFT',pane,'TOPLEFT',446,y)
   bar:SetScript('OnValueChanged',function(_,value)
@@ -130,9 +131,9 @@ function manager:BuildStyleOptions(pane)
   presetPopup:Hide()
   if manager.CloseFrameColorPicker then manager:CloseFrameColorPicker(true) end
  end)
- local sharedTitle=caption(pane,'TYPOGRAPHY  /  GLOBAL FONTS',12,{1,.70,.40})
+ local sharedTitle=caption(pane,'TYPOGRAPHY  /  FONTS',12,{1,.70,.40})
  sharedTitle:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-438)
- -- Font face/size remain shared. Font outline may be overridden per anchor.
+ -- Font face stays global; outline, shadow, opacity and size are per frame.
  local outlineToggle=button(pane,'Font outline',234,30,function()
   local st=current()
   if st then save('fontOutline',not manager:OutlineEnabled(manager:SelectedId())) end
@@ -144,9 +145,27 @@ function manager:BuildStyleOptions(pane)
   end,false)
  end
  controls.fontOutline=outlineToggle
- numeric('opacity','Opacity',-491,30,100,5,function(v)return tostring(math.floor(v*100+.5))..'%' end,function(v)return v/100 end)
- numeric('width','Width',-532,100,460,5,function(v)return tostring(v)..'px' end)
- numeric('height','Height',-568,28,180,2,function(v)return tostring(v)..'px' end)
+ local shadowToggle=button(pane,'Font shadow',234,30,function()
+  local st=current()
+  if st then save('fontShadow',not st.fontShadow) end
+ end)
+ shadowToggle:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-490)
+ if manager.StyleFrameToggle then
+  manager:StyleFrameToggle(shadowToggle,function()
+   local st=current();return st and st.fontShadow==true
+  end,false)
+ end
+ controls.fontShadow=shadowToggle
+ numeric('fontOpacity','Font opacity',-536,30,100,1,
+  function(v)return tostring(math.floor(v*100+.5))..'%' end,function(v)return v/100 end)
+ numeric('fontTextSize','Font text size',-574,18,100,1,
+  function(v)return tostring(math.floor(v+.5))..'px' end)
+ local frameSettings=caption(pane,'FRAME SETTINGS',12,{1,.70,.40})
+ frameSettings:SetPoint('TOPLEFT',pane,'TOPLEFT',220,-607)
+ numeric('opacity','Frame opacity',-635,30,100,5,
+  function(v)return tostring(math.floor(v*100+.5))..'%' end,function(v)return v/100 end)
+ numeric('width','Width',-673,100,460,5,function(v)return tostring(v)..'px' end)
+ numeric('height','Height',-711,28,180,2,function(v)return tostring(v)..'px' end)
 
  local function toggle(key,title,y)
   local name=caption(pane,title,12);name:SetPoint('TOPLEFT',pane,'TOPLEFT',220,y)
@@ -157,8 +176,8 @@ function manager:BuildStyleOptions(pane)
   controls[key]=control
   toggleLayout[#toggleLayout+1]={name=name,control=control,y=y}
  end
- toggle('backgroundEnabled','Preview background',-613)
- toggle('borderEnabled','Preview border',-651)
+ toggle('backgroundEnabled','Preview background',-755)
+ toggle('borderEnabled','Preview border',-796)
 
  -- EXTRA visibility switches match the graphic ON/OFF control in General.
  -- These are channel-specific settings, not Blizzard native FCT CVars.
@@ -170,7 +189,7 @@ function manager:BuildStyleOptions(pane)
   {'viewCombatText','VIEW COMBAT STATE'},
  }) do
   local key,title=entry[1],entry[2]
-  local y=-690-(i-1)*39
+  local y=-841-(i-1)*39
   local control=button(pane,title,234,32,function()
    local st=current()
    if st then save(key,not st[key]) end
@@ -316,8 +335,8 @@ function manager:BuildStyleOptions(pane)
   end
   fitPreviewText(normalPreview,false,previewWidth,previewHeight/2)
   fitPreviewText(criticalPreview,true,previewWidth,previewHeight/2)
-  normalPreview:SetAlpha(style.opacity)
-  criticalPreview:SetAlpha(style.opacity)
+  normalPreview:SetAlpha(manager:TextAlpha(id))
+  criticalPreview:SetAlpha(manager:TextAlpha(id))
   demoShade:SetAlpha(style.backgroundEnabled and .96 or .42)
  end
  local function position(widget,x,y)
@@ -346,6 +365,9 @@ function manager:BuildStyleOptions(pane)
   position(sharedTitle,220,-438-topShift)
   position(outlineToggle,220,-452-topShift)
   outlineToggle:SetWidth(leftW)
+  position(shadowToggle,220,-490-topShift)
+  shadowToggle:SetWidth(leftW)
+  position(frameSettings,220,-607-extraH*.16)
   for _,entry in ipairs(numericLayout) do
    local y=entry.y-extraH*.16
    position(entry.name,220,y)
@@ -423,7 +445,8 @@ function manager:BuildStyleOptions(pane)
   for key,bar in pairs(controls) do
    if bar.RefreshSwitch then bar:RefreshSwitch()
    elseif bar.SetValue then
-    bar:SetValue(key=='opacity' and math.floor(s.opacity*100+.5) or s[key])
+    bar:SetValue((key=='opacity' or key=='fontOpacity')
+     and math.floor(s[key]*100+.5) or s[key])
     values[key].text:SetText(values[key].format(s[key]))
    else bar._text:SetText(s[key] and 'ON' or 'OFF') end
   end
@@ -466,6 +489,7 @@ function manager:BuildStyleOptions(pane)
   local nc=id=='damageDeal' and st.normalDamageColor or st.textColor
   local cc=id=='damageDeal' and st.criticalDamageColor or st.textColor
   return table.concat({id,a,b,c,d,e,f,st.opacity,
+   st.fontOpacity,st.fontTextSize,st.fontShadow and 'shadow' or 'no-shadow',
    nc and nc[1] or 0,nc and nc[2] or 0,nc and nc[3] or 0,
    cc and cc[1] or 0,cc and cc[2] or 0,cc and cc[3] or 0,
    st.backgroundEnabled and 'yes' or 'no',
@@ -499,7 +523,7 @@ function manager:BuildStyleOptions(pane)
    fs:ClearAllPoints()
    fs:SetPoint('CENTER',demoBG,'TOP',12+dx,-previewHeight*(crit and .79 or .30)-dy)
    local fade=p>=.90 and math.max(.30,(1-p)/.1) or 1
-   fs:SetAlpha(cfg.style.opacity*fade)
+   fs:SetAlpha(manager:TextAlpha(id)*fade)
   end
  end
  pane:SetScript('OnUpdate',function(self,dt)

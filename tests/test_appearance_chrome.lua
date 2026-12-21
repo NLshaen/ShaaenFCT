@@ -77,7 +77,8 @@ assert(bg.color and not bg.path,'Forever must use its own native metal with a da
 assert(button._shaaenForeverButtonArt,'navigation should use real bronze border fragments')
 assert(button._shaaenForeverButtonArt.pieces.tl.path=='Interface\\Atlas\\forever')
 assert(button._shaaenForeverButtonArt.pieces.te.uv,'bronze borders must sample and tile native image rather than stretching one atlas')
-assert(frames.forever.p.te.uv[2]>1,'long window metal edges must repeat native strips')
+assert(frames.forever.p.te.uv[1]>=0 and frames.forever.p.te.uv[2]<=1 and frames.forever.p.tl.uv[2]<=1,
+ 'window edges must sample the atlas, not repeat the entire texture sheet')
 assert(button._shaaenNativeButton.color and not button._shaaenNativeButton.path, 'Forever navigation should show its tiled bronze border with a solid body')
 assert(button._skinStripe.shown==false)
 chrome:Apply(win,'blizzard',parts)
