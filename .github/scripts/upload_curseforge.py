@@ -6,9 +6,10 @@ Required environment:
   CURSEFORGE_PROJECT_ID, CURSEFORGE_GAME_VERSION_IDS
 Optional: RELEASE_TAG (default: latest GitHub Release), CURSEFORGE_RELEASE_TYPE
 
-An uploaded marker asset (CurseForge_<tag>.json) prevents ordinary reruns from
-uploading the same release again. Reruns after an upload succeeds but before
-its marker is uploaded still require manual checking on CurseForge.
+An uploaded marker asset (CurseForge_<tag>.json) prevents duplicate ZIP
+uploads. On a rerun with changed release notes, only the existing file's
+CurseForge changelog is updated. Reruns after an upload succeeds but before
+its marker is saved still require manual checking on CurseForge.
 """
 import json
 import os
@@ -19,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from curseforge_changelog import normalize_changelog, record_changelog_sync, sync_existing_changelog
 
 REPO = "NLshaen/ShaaenFCT"
 TAG_PATTERN = re.compile(r"^v\d+\.\d+\.\d+$")
@@ -81,7 +83,7 @@ def make_metadata(release, ids, tag, release_type):
     if release_type not in {"release", "beta", "alpha"}:
         raise ValueError("CURSEFORGE_RELEASE_TYPE must be release, beta, or alpha")
     return {
-        "changelog": (release.get("body") or f"ShaaenFCT {tag}").strip(),
+        "changelog": normalize_changelog(release.get("body") or f"ShaaenFCT {tag}"),
         "changelogType": "markdown",
         "displayName": f"ShaaenFCT_{tag}",
         "gameVersions": ids,
@@ -122,11 +124,8 @@ def main():
             return
 
     marker_name = f"CurseForge_{tag}.json"
-    if any(a["name"] == marker_name for a in release.get("assets", [])):
-        print(f"Already uploaded {tag} to CurseForge (marker exists); skipping.")
-        return
+    existing_marker = any(a["name"] == marker_name for a in release.get("assets", []))
 
-    archive_name = select_asset(release, tag)
     token = os.environ.get("CURSEFORGE_API_TOKEN", "").strip()
     project_id = os.environ.get("CURSEFORGE_PROJECT_ID", "").strip()
     version_ids = game_version_ids(os.environ.get("CURSEFORGE_GAME_VERSION_IDS", ""))
@@ -139,6 +138,13 @@ def main():
     metadata = make_metadata(release, version_ids, tag, release_type)
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
+        if existing_marker:
+            sync_existing_changelog(
+                release, tag, project_id, token, metadata["changelog"], root, gh
+            )
+            return
+
+        archive_name = select_asset(release, tag)
         gh("release", "download", tag, "--repo", REPO,
            "--pattern", archive_name, "--dir", str(root))
         zip_path = root / archive_name
@@ -176,6 +182,7 @@ def main():
             "sourceRelease": release.get("html_url"),
         }, indent=2) + "\n", encoding="utf-8")
         gh("release", "upload", tag, str(marker_path), "--repo", REPO)
+        record_changelog_sync(tag, project_id, file_id, metadata["changelog"], root, gh)
         print(f"Published {tag} on CurseForge as project {project_id}, file {file_id}.")
 
 

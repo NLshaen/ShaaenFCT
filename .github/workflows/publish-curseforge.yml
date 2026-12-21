@@ -1,8 +1,15 @@
 name: Publish to CurseForge
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-curseforge.yml'
+      - '.github/scripts/upload_curseforge.py'
+      - '.github/scripts/curseforge_changelog.py'
+      - '.github/scripts/update_release_notes.py'
   release:
-    types: [published]
+    types: [published, edited]
   # Releases created with GITHUB_TOKEN do not emit further release events.
   # workflow_run handles known automatic publishers; schedule is a fallback.
   workflow_run:
@@ -68,5 +75,14 @@ jobs:
           # when multiple releases were created in quick succession.
           if [[ -z "${RELEASE_TAG}" && "${WORKFLOW_RUN_NAME}" =~ ^[Pp]ublish[[:space:]]+[Ss]haaenFCT[[:space:]]+(v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
             export RELEASE_TAG="${BASH_REMATCH[1]}"
+          fi
+          # Validate both scripts and offline API-safety checks before any upload.
+          python3 -m py_compile .github/scripts/upload_curseforge.py .github/scripts/update_release_notes.py .github/scripts/curseforge_changelog.py
+          python3 -m unittest discover -s .github/scripts/tests -p 'test_*.py'
+          # Always finalize notes before reading them for the CurseForge upload.
+          if [[ -n "${RELEASE_TAG}" ]]; then
+            python3 .github/scripts/update_release_notes.py "${RELEASE_TAG}"
+          else
+            python3 .github/scripts/update_release_notes.py
           fi
           python3 .github/scripts/upload_curseforge.py
