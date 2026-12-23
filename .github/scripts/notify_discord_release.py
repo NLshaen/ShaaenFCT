@@ -70,16 +70,26 @@ def discord_payload(release):
     ]
     downloads = (zip_assets[0]["browser_download_url"] if zip_assets else url)
     embed = {
-        "title": f"ShaaenFCT {tag}"[:256],
+        "title": f"ShaaenFCT {tag} CurseForge in ~10 Minutes"[:256],
         "url": url,
         "description": body,
         "color": 0x35B86B,
-        "fields": [{
-            "name": "Téléchargement",
-            "value": f"[📦 Télécharger ShaaenFCT]({downloads})",
-            "inline": False,
-        }],
-        "footer": {"text": "ShaaenFCT • GitHub Releases"},
+        "fields": [
+            {
+                "name": "Téléchargement GitHub",
+                "value": f"[📦 Télécharger sur GitHub]({downloads})",
+                "inline": False,
+            },
+            {
+                "name": "Téléchargement CurseForge",
+                "value": (
+                    "[📦 Télécharger sur CurseForge]"
+                    "(https://www.curseforge.com/wow/addons/shaaenfct)"
+                ),
+                "inline": False,
+            },
+        ],
+        "footer": {"text": "ShaaenFCT • Releases"},
     }
     if release.get("published_at"):
         embed["timestamp"] = release["published_at"]
